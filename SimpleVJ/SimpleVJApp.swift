@@ -10,17 +10,19 @@ struct SimpleVJApp: App {
     private let renderer: Renderer?
     @State private var library: LibraryStore
     @State private var decks: DeckController
+    @State private var mix: MixController
 
     init() {
         let renderer = Renderer()
         self.renderer = renderer
         _library = State(initialValue: LibraryStore())
         _decks = State(initialValue: DeckController(renderer: renderer))
+        _mix = State(initialValue: MixController(renderer: renderer))
     }
 
     var body: some Scene {
         WindowGroup {
-            ContentView(renderer: renderer, library: library, decks: decks)
+            ContentView(renderer: renderer, library: library, decks: decks, mix: mix)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             // バックグラウンドでは GPU を使えないので、前面にあるときだけ描いて再生する
