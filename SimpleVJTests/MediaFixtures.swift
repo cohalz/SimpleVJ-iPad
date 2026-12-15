@@ -51,12 +51,13 @@ enum MediaFixtures {
         in directory: URL,
         width: Int = 320,
         height: Int = 180,
-        frameCount: Int = 60
+        frameCount: Int = 60,
+        codec: AVVideoCodecType = .h264
     ) async throws -> URL {
         let url = directory.appending(path: "\(UUID().uuidString).mov")
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoCodecKey: codec,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
         ])

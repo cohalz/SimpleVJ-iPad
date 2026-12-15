@@ -63,6 +63,12 @@ final class Renderer: NSObject, @unchecked Sendable {
         }
     }
 
+    /// メモリ警告のときに呼ぶ。Core Image が持っている中間結果などのキャッシュを捨てる。
+    /// （出力テクスチャは毎フレーム使うので残す）
+    func purgeCaches() {
+        context.clearCaches()
+    }
+
     /// 登録中の表示先の数（テスト用）
     var outputCount: Int {
         outputs.withLock { list in list.filter { $0.target != nil }.count }

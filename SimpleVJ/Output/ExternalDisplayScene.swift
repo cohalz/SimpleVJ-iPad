@@ -12,9 +12,20 @@ final class AppServices {
     let renderer: Renderer?
     let externalDisplay: ExternalDisplayController
 
+    private var memoryWarningObserver: (any NSObjectProtocol)?
+
     private init(renderer: Renderer?) {
         self.renderer = renderer
         externalDisplay = ExternalDisplayController(renderer: renderer)
+        // メモリ警告を受けたら描画のキャッシュを捨てる（サムネイルは LibraryStore が捨てる）
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification,
+            object: nil,
+            queue: .main
+        ) { [renderer] _ in
+            sceneLog.info("メモリ警告を受けたので、描画のキャッシュを捨てる")
+            renderer?.purgeCaches()
+        }
     }
 
     /// アプリの起動時に 1 回だけ呼ぶ

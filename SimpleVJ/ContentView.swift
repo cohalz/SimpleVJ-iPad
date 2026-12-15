@@ -50,6 +50,18 @@ struct ContentView: View {
                     SettingsButton(settings: settings)
                         .padding(8)
                 }
+                .overlay(alignment: .bottomLeading) {
+                    if settings.isThrottled {
+                        // 端末が熱いため自動でフレームレートを下げていることを知らせる
+                        Label("高温のため \(settings.effectiveFrameRate)fps に下げています", systemImage: "thermometer.high")
+                            .font(.caption)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.black.opacity(0.6), in: Capsule())
+                            .foregroundStyle(.orange)
+                            .padding(8)
+                    }
+                }
                 .frame(maxWidth: .infinity)
         } else {
             Text("この端末では Metal が使えないため、映像を表示できません。")

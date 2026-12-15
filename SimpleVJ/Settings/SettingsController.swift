@@ -31,7 +31,7 @@ final class SettingsController {
         didSet {
             if !Self.frameRates.contains(frameRate) { frameRate = 30 }
             defaults.set(frameRate, forKey: Keys.frameRate)
-            renderer?.setFrameRate(frameRate)
+            renderer?.setFrameRate(effectiveFrameRate)
         }
     }
 
@@ -53,6 +53,35 @@ final class SettingsController {
         }
     }
 
+    /// 端末の温度の状態。serious 以上になるとフレームレートを自動で下げる。
+    private(set) var thermalState: ProcessInfo.ThermalState = .nominal
+
+    /// 実際に Renderer にかけるフレームレート（設定値と端末の温度から決める）
+    var effectiveFrameRate: Int {
+        Self.frameRate(setting: frameRate, thermalState: thermalState)
+    }
+
+    /// 温度のためにフレームレートを下げているか
+    var isThrottled: Bool {
+        effectiveFrameRate < frameRate
+    }
+
+    /// 温度に応じたフレームレート。serious では 30fps まで、critical では 20fps まで下げる。
+    nonisolated static func frameRate(setting: Int, thermalState: ProcessInfo.ThermalState) -> Int {
+        switch thermalState {
+        case .serious: min(setting, 30)
+        case .critical: min(setting, 20)
+        default: setting
+        }
+    }
+
+    /// 端末の温度の変化を受け取る（通知から呼ぶ。テストからも呼ぶ）
+    func updateThermalState(_ state: ProcessInfo.ThermalState) {
+        thermalState = state
+        renderer?.setFrameRate(effectiveFrameRate)
+    }
+
+    @ObservationIgnored private var thermalObserver: (any NSObjectProtocol)?
     @ObservationIgnored private let defaults: any SettingsStorage
     @ObservationIgnored private let renderer: Renderer?
     @ObservationIgnored private weak var decks: DeckController?
@@ -78,9 +107,21 @@ final class SettingsController {
         audioVolume = min(max(savedVolume, 0), 1)
 
         // 起動時の値を反映する（init の中では didSet が呼ばれないため）
+        thermalState = ProcessInfo.processInfo.thermalState
         applyResolution()
-        renderer?.setFrameRate(frameRate)
+        renderer?.setFrameRate(effectiveFrameRate)
         applyAudio()
+
+        thermalObserver = NotificationCenter.default.addObserver(
+            forName: ProcessInfo.thermalStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            let state = ProcessInfo.processInfo.thermalState
+            MainActor.assumeIsolated {
+                self?.updateThermalState(state)
+            }
+        }
     }
 
     private func applyResolution() {
