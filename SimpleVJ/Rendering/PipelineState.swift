@@ -10,8 +10,15 @@ protocol FrameSource: Sendable {
 struct EffectContext: Sendable {
     /// いまの拍の位置（1 拍目の頭からの拍数）。BPM の時計がないときは nil
     var beat: Double?
+    /// 再生の経過時間（秒）。時間で動くエフェクト（ロゴバウンスなど）が使う
+    var time: TimeInterval?
 
-    static let none = EffectContext(beat: nil)
+    init(beat: Double? = nil, time: TimeInterval? = nil) {
+        self.beat = beat
+        self.time = time
+    }
+
+    static let none = EffectContext()
 }
 
 /// エフェクト 1 段分。チェーンの中で前の段の出力を受け取って加工する。

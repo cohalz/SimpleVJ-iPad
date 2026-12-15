@@ -9,7 +9,7 @@ enum Compositor {
     static func compose(_ state: PipelineState, time: TimeInterval) -> CIImage {
         let canvas = state.resolution.canvas
         let black = CIImage(color: .black).cropped(to: canvas)
-        let context = EffectContext(beat: state.currentBeat)
+        let context = EffectContext(beat: state.currentBeat, time: time)
 
         let a = deckImage(state.deckA, effects: state.deckAEffects, canvas: canvas, time: time, context: context) ?? black
         let b = deckImage(state.deckB, effects: state.deckBEffects, canvas: canvas, time: time, context: context) ?? black

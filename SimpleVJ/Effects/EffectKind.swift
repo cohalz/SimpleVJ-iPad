@@ -16,6 +16,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case mirror
     case bpmBump
     case bpmStrobe
+    case logoBounce
 
     var id: String { rawValue }
 
@@ -38,6 +39,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .mirror: "ミラー"
         case .bpmBump: "BPM バンプ"
         case .bpmStrobe: "BPM ストロボ"
+        case .logoBounce: "ロゴバウンス"
         }
     }
 
@@ -55,6 +57,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .kaleidoscope: ["中心 X", "中心 Y", "分割数"]
         case .bpmBump: ["量", "戻る速さ"]
         case .bpmStrobe: ["何拍ごとか（1 / 2 / 4）"]
+        case .logoBounce: ["大きさ", "速さ", "色の変化"]
         }
     }
 
@@ -72,6 +75,8 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .invert, .mirror: EffectParameters(x: 0.5, y: 0.5, z: 0.5)
         case .bpmBump: EffectParameters(x: 0.5, y: 0.5, z: 0.5)
         case .bpmStrobe: EffectParameters(x: 0, y: 0.5, z: 0.5)
+        // 大きさ 35%、速さ 画面の幅の 20% / 秒、色の変化 あり
+        case .logoBounce: EffectParameters(x: 0.25, y: 0.15 / 0.55, z: 0.5)
         }
     }
 
@@ -92,6 +97,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .mirror: mirror(image)
         case .bpmBump: bpmBump(image, p, beat: context.beat)
         case .bpmStrobe: bpmStrobe(image, p, beat: context.beat)
+        case .logoBounce: logoBounce(image, p, time: context.time ?? 0)
         }
         return (output ?? image).cropped(to: extent)
     }
@@ -192,6 +198,57 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     private func bpmStrobe(_ image: CIImage, _ p: EffectParameters, beat: Double?) -> CIImage? {
         guard let beat else { return image }
         return Self.strobeVisible(beat: beat, x: p.x) ? image : CIImage.clear.cropped(to: image.extent)
+    }
+
+    /// 小さくして斜め 45° に動かし、画面の端で跳ね返らせる。空いた所は透明。
+    /// 端に当たるたびに色相をずらす（Z が 0 なら変えない）。
+    private func logoBounce(_ image: CIImage, _ p: EffectParameters, time: TimeInterval) -> CIImage? {
+        let extent = image.extent
+        let layout = Self.logoBounceLayout(time: time, canvas: extent.size, size: p.x, speed: p.y)
+        var moved = image
+            .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+            .transformed(by: CGAffineTransform(scaleX: layout.scale, y: layout.scale))
+            .transformed(by: CGAffineTransform(
+                translationX: extent.minX + layout.origin.x,
+                y: extent.minY + layout.origin.y
+            ))
+        let hueShift = Self.logoBounceHueShift(bounces: layout.bounces, amount: p.z)
+        if hueShift != 0 {
+            let filter = CIFilter.hueAdjust()
+            filter.inputImage = moved
+            filter.angle = Float(hueShift)
+            moved = filter.outputImage ?? moved
+        }
+        return moved.composited(over: CIImage.clear.cropped(to: extent))
+    }
+
+    /// ロゴバウンスの位置と大きさ。`origin` は小さくした素材の左下（枠の左下が原点）、`bounces` は端に当たった回数。
+    /// 毎フレーム足していくのではなく経過時間から求めるので、フレームを飛ばしても動きがずれない。
+    static func logoBounceLayout(time: TimeInterval, canvas: CGSize, size: Double, speed: Double) -> (origin: CGPoint, scale: CGFloat, bounces: Int) {
+        let scale = CGFloat(0.2 + 0.6 * min(max(size, 0), 1))
+        let pixelsPerSecond = canvas.width * CGFloat(0.05 + 0.55 * min(max(speed, 0), 1))
+        let distance = pixelsPerSecond * CGFloat(max(time, 0))
+        let rangeX = canvas.width * (1 - scale)
+        let rangeY = canvas.height * (1 - scale)
+        // 縦と横で始まりの位置をずらして、角から動き出さないようにする
+        let x = bounce(distance + rangeX * 0.3, range: rangeX)
+        let y = bounce(distance + rangeY * 0.6, range: rangeY)
+        return (CGPoint(x: x.position, y: y.position), scale, x.hits + y.hits)
+    }
+
+    /// 0〜range を一定の速さで往復するときの位置と、端に当たった回数
+    private static func bounce(_ distance: CGFloat, range: CGFloat) -> (position: CGFloat, hits: Int) {
+        guard range > 0 else { return (0, 0) }
+        let hits = Int((distance / range).rounded(.down))
+        let within = distance - CGFloat(hits) * range
+        // 偶数回当たったあとは行き、奇数回のあとは戻り
+        return (hits.isMultiple(of: 2) ? within : range - within, hits)
+    }
+
+    /// 端に当たるたびにずらす色相（ラジアン）。Z が 1 なら 1 回で半周（180°）
+    static func logoBounceHueShift(bounces: Int, amount: Double) -> Double {
+        let perBounce = Double.pi * min(max(amount, 0), 1)
+        return (Double(bounces) * perBounce).truncatingRemainder(dividingBy: 2 * .pi)
     }
 
     /// BPM バンプの大きさ。拍の頭で 1 + 量（最大 30%）、そこから指数関数で 1 に戻る。

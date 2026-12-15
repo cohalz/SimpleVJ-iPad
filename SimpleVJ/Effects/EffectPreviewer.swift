@@ -13,7 +13,7 @@ enum EffectCatalog {
     static let categories: [Category] = [
         Category(name: "色", kinds: [.colorControls, .hueRotate, .invert, .monochrome, .twoTone]),
         Category(name: "ぼかし", kinds: [.blur, .zoomBlur]),
-        Category(name: "形", kinds: [.pixellate, .kaleidoscope, .mirror]),
+        Category(name: "形", kinds: [.pixellate, .kaleidoscope, .mirror, .logoBounce]),
         Category(name: "拍", kinds: [.bpmBump, .bpmStrobe]),
     ]
 }
@@ -76,7 +76,7 @@ enum EffectPreviewer {
         for kind in kinds {
             // 拍に合わせて動くエフェクトは、拍の頭すぐ（いちばん効いている瞬間）の見た目にする。
             // オーバーレイの透明な部分は、エフェクトをかけたあとで黒に重ねる（本番で下の映像が透けるのと同じ順番）
-            let applied = kind.apply(to: base, parameters: kind.defaultParameters, context: EffectContext(beat: 0.05))
+            let applied = kind.apply(to: base, parameters: kind.defaultParameters, context: EffectContext(beat: 0.05, time: 1.0))
                 .cropped(to: extent)
                 .composited(over: black)
             let small = applied
