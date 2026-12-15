@@ -30,6 +30,11 @@ final class DeckController {
     /// 読み込みの世代。読み込み中に別の素材をタップされたら、古い方の結果は捨てる
     @ObservationIgnored private var loadGeneration: [DeckID: Int] = [:]
     @ObservationIgnored private var isActive = true
+    /// 読み込んだ素材のファイル（処理解像度を変えたときに読み込み直すため）
+    @ObservationIgnored private var loadedURLs: [DeckID: URL] = [:]
+    /// 素材音声の設定（新しく読み込む動画にもかける）
+    @ObservationIgnored private var audioEnabled = false
+    @ObservationIgnored private var audioVolume = 1.0
 
     /// 素材のファイルを開く関数。テストでは読み込みの遅さを再現するために差し替える。
     typealias SourceOpener = @MainActor (MediaItem, URL, CGFloat) async throws -> any FrameSource
@@ -82,12 +87,30 @@ final class DeckController {
         releaseVideo(of: deck)
         if let video = source as? VideoSource {
             video.setSpeed(status(of: deck).speed)
+            video.setAudio(enabled: audioEnabled, volume: audioVolume)
             videos[deck] = video
             if isActive { video.play() }
         }
         setRendererSource(source, for: deck)
         status[deck, default: DeckStatus()].item = item
         status[deck, default: DeckStatus()].isLoading = false
+        loadedURLs[deck] = url
+    }
+
+    /// 読み込み中の素材を、いまの処理解像度で読み込み直す（解像度を変えたときに呼ぶ）
+    func reloadAll() async {
+        for deck in DeckID.allCases {
+            guard let item = status(of: deck).item, let url = loadedURLs[deck] else { continue }
+            await load(item, url: url, into: deck)
+        }
+    }
+
+    // MARK: - 素材音声
+
+    func setAudio(enabled: Bool, volume: Double) {
+        audioEnabled = enabled
+        audioVolume = min(max(volume, 0), 1)
+        videos.values.forEach { $0.setAudio(enabled: audioEnabled, volume: audioVolume) }
     }
 
     /// デッキを空にする
@@ -96,6 +119,7 @@ final class DeckController {
         loadGeneration[deck, default: 0] += 1
         releaseVideo(of: deck)
         setRendererSource(nil, for: deck)
+        loadedURLs[deck] = nil
         status[deck, default: DeckStatus()].item = nil
         status[deck, default: DeckStatus()].isLoading = false
     }

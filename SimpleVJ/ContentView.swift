@@ -8,6 +8,7 @@ struct ContentView: View {
     let mix: MixController
     let effects: EffectsController
     let externalDisplay: ExternalDisplayController
+    let settings: SettingsController
 
     /// プレビューのドラッグを始めたときのクロスフェーダーの位置
     @State private var dragStartCrossfade: Double?
@@ -43,6 +44,10 @@ struct ContentView: View {
                 }
                 .overlay(alignment: .topTrailing) {
                     ExternalDisplayBadge(externalDisplay: externalDisplay)
+                        .padding(8)
+                }
+                .overlay(alignment: .topLeading) {
+                    SettingsButton(settings: settings)
                         .padding(8)
                 }
                 .frame(maxWidth: .infinity)
@@ -86,7 +91,8 @@ struct ContentView: View {
         decks: DeckController(renderer: renderer),
         mix: MixController(renderer: renderer),
         effects: EffectsController(renderer: renderer),
-        externalDisplay: ExternalDisplayController(renderer: renderer)
+        externalDisplay: ExternalDisplayController(renderer: renderer),
+        settings: SettingsController(renderer: renderer, decks: nil)
     )
 }
 

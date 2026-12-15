@@ -90,6 +90,19 @@ final class VideoSource: FrameSource, @unchecked Sendable {
         player.pause()
     }
 
+    /// 素材の音声。既定はミュート。
+    @MainActor
+    func setAudio(enabled: Bool, volume: Double) {
+        player.isMuted = !enabled
+        player.volume = Float(min(max(volume, 0), 1))
+    }
+
+    @MainActor
+    var isMuted: Bool { player.isMuted }
+
+    @MainActor
+    var volume: Float { player.volume }
+
     @MainActor
     func setSpeed(_ newValue: Double) {
         speed = min(max(newValue, Self.speedRange.lowerBound), Self.speedRange.upperBound)

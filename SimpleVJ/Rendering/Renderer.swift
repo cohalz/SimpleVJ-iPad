@@ -70,9 +70,20 @@ final class Renderer: NSObject, @unchecked Sendable {
 
     // MARK: - レンダーループの開始・一時停止
 
+    /// フレームレート（設定の 30 / 60）。動いている途中で変えてもよい。
+    var frameRate: Int {
+        preferredFPS.withLock { $0 }
+    }
+
+    func setFrameRate(_ fps: Int) {
+        preferredFPS.withLock { $0 = max(1, fps) }
+        if let renderThread {
+            perform(#selector(updateFrameRateOnRenderThread), on: renderThread, with: nil, waitUntilDone: false)
+        }
+    }
+
     /// レンダースレッドを立ち上げる。2 回目以降の呼び出しでは一時停止を解除するだけ。
-    func start(fps: Int = 30) {
-        preferredFPS.withLock { $0 = fps }
+    func start() {
         if let renderThread {
             perform(#selector(resumeOnRenderThread), on: renderThread, with: nil, waitUntilDone: false)
             return
@@ -111,6 +122,11 @@ final class Renderer: NSObject, @unchecked Sendable {
 
     @objc private func pauseOnRenderThread() {
         displayLink?.isPaused = true
+    }
+
+    @objc private func updateFrameRateOnRenderThread() {
+        guard let displayLink else { return }
+        applyFrameRate(to: displayLink)
     }
 
     private func applyFrameRate(to link: CADisplayLink) {

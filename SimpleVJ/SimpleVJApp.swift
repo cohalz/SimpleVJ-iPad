@@ -13,15 +13,19 @@ struct SimpleVJApp: App {
     @State private var decks: DeckController
     @State private var mix: MixController
     @State private var effects: EffectsController
+    @State private var settings: SettingsController
 
     init() {
         let services = AppServices.bootstrap()
         self.services = services
         let renderer = services.renderer
         _library = State(initialValue: LibraryStore())
-        _decks = State(initialValue: DeckController(renderer: renderer))
+        let decks = DeckController(renderer: renderer)
+        _decks = State(initialValue: decks)
         _mix = State(initialValue: MixController(renderer: renderer))
         _effects = State(initialValue: EffectsController(renderer: renderer))
+        // 保存した設定（処理解像度・フレームレート・素材音声）を Renderer とデッキにかける
+        _settings = State(initialValue: SettingsController(renderer: renderer, decks: decks))
     }
 
     var body: some Scene {
@@ -32,7 +36,8 @@ struct SimpleVJApp: App {
                 decks: decks,
                 mix: mix,
                 effects: effects,
-                externalDisplay: services.externalDisplay
+                externalDisplay: services.externalDisplay,
+                settings: settings
             )
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
