@@ -6,6 +6,7 @@ import CoreImage
 @main
 struct SimpleVJApp: App {
     @Environment(\.scenePhase) private var scenePhase
+    @State private var library = LibraryStore()
 
     /// アプリの間ずっと 1 つだけ使う。Metal が使えない環境では nil。
     private let renderer: Renderer? = {
@@ -20,7 +21,7 @@ struct SimpleVJApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(renderer: renderer)
+            ContentView(renderer: renderer, library: library)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             // バックグラウンドでは GPU を使えないので、前面にあるときだけ描く

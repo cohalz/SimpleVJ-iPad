@@ -1,0 +1,71 @@
+import Foundation
+
+/// 素材の種類
+enum MediaKind: String, Codable, Sendable {
+    case video
+    case image
+}
+
+/// ライブラリに登録した素材 1 件。実体のファイルはアプリのサンドボックスに置く。
+struct MediaItem: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let kind: MediaKind
+    /// メディア用ディレクトリの中のファイル名（`<id>.<拡張子>`）
+    let fileName: String
+    let addedAt: Date
+    /// 動画の長さ（秒）。画像や、長さを読めなかった動画では nil
+    var duration: Double?
+}
+
+/// ライブラリのファイルの置き場所
+struct LibraryDirectories: Sendable {
+    /// 素材の実体と一覧を置く場所（消えると困るので Application Support に置く）
+    let root: URL
+    /// サムネイルの置き場所（作り直せるので Caches に置く）
+    let thumbnails: URL
+
+    var media: URL { root.appending(path: "Media", directoryHint: .isDirectory) }
+    var index: URL { root.appending(path: "library.json", directoryHint: .notDirectory) }
+
+    static var `default`: LibraryDirectories {
+        let fileManager = FileManager.default
+        let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        return LibraryDirectories(
+            root: support.appending(path: "Library", directoryHint: .isDirectory),
+            thumbnails: caches.appending(path: "Thumbnails", directoryHint: .isDirectory)
+        )
+    }
+
+    /// ディレクトリを作る。素材の動画は大きいので iCloud バックアップの対象から外す。
+    func prepare() throws {
+        let fileManager = FileManager.default
+        for directory in [root, media, thumbnails] {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        var mediaURL = media
+        try mediaURL.setResourceValues(values)
+    }
+}
+
+/// ライブラリの一覧（並び順を含む）を JSON で読み書きする
+enum LibraryIndex {
+    /// 読めない・壊れている場合は空の一覧を返す（起動できなくなるのを防ぐ）。
+    /// 実体のファイルが消えている項目は取り除く。
+    static func load(from directories: LibraryDirectories) -> [MediaItem] {
+        guard let data = try? Data(contentsOf: directories.index),
+              let items = try? JSONDecoder().decode([MediaItem].self, from: data)
+        else { return [] }
+        let fileManager = FileManager.default
+        return items.filter { item in
+            fileManager.fileExists(atPath: directories.media.appending(path: item.fileName).path(percentEncoded: false))
+        }
+    }
+
+    static func save(_ items: [MediaItem], to directories: LibraryDirectories) throws {
+        let data = try JSONEncoder().encode(items)
+        try data.write(to: directories.index, options: .atomic)
+    }
+}
