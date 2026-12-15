@@ -59,6 +59,9 @@ final class DeckController {
         case .logo:
             guard let spec = item.logo else { throw LogoSourceError.missingSpec }
             return try await LogoSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
+        case .generator:
+            guard let spec = item.generator else { throw GeneratorSourceError.missingSpec }
+            return GeneratorSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
         }
     }
 

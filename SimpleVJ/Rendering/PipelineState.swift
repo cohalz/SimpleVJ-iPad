@@ -4,6 +4,15 @@ import CoreImage
 protocol FrameSource: Sendable {
     /// `time`（レンダーループ開始からの秒数）のフレームを返す。まだ用意できていなければ nil。
     func frame(at time: TimeInterval) -> CIImage?
+    /// 拍の位置も使うフレーム（拍に合わせて動く素材が実装する）。`beat` は BPM の時計がないとき nil
+    func frame(at time: TimeInterval, beat: Double?) -> CIImage?
+}
+
+extension FrameSource {
+    /// 拍を使わない素材（動画・画像・文字・ロゴ）は、時刻だけで決まるフレームを返す
+    func frame(at time: TimeInterval, beat: Double?) -> CIImage? {
+        frame(at: time)
+    }
 }
 
 /// エフェクトをかけるときの情報（拍に合わせて動くエフェクトが使う）

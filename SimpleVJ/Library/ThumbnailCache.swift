@@ -17,7 +17,7 @@ enum ThumbnailGenerator {
         switch kind {
         case .video: try await videoThumbnail(url: url)
         case .image: try imageThumbnail(url: url)
-        case .text, .logo: throw Failure.unreadable
+        case .text, .logo, .generator: throw Failure.unreadable
         }
     }
 
@@ -79,6 +79,9 @@ final class ThumbnailCache: @unchecked Sendable {
             TextRenderer.cgImage(spec, size: thumbnailSize)
         } else if let spec = item.logo {
             LogoRenderer.cgImage(spec, size: thumbnailSize)
+        } else if let spec = item.generator {
+            // 動く素材は決まった時刻の絵を使う（多くは 1 秒目）
+            GeneratorRenderer.cgImage(spec, size: thumbnailSize, time: spec.pattern.thumbnailTime)
         } else {
             try? await ThumbnailGenerator.make(url: mediaURL, kind: item.kind)
         }

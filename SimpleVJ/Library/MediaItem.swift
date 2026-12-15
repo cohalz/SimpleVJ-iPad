@@ -8,6 +8,8 @@ enum MediaKind: String, Codable, Sendable {
     case text
     /// ロゴの素材。形はアプリに入っていて、設定（LogoSpec）だけを一覧に保存する
     case logo
+    /// その場で描く動画素材。設定（GeneratorSpec）だけを一覧に保存する
+    case generator
 
     /// 実体のファイルがあるか
     var hasFile: Bool { self == .video || self == .image }
@@ -26,6 +28,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     var text: TextSpec?
     /// ロゴの素材の設定。ロゴ以外では nil
     var logo: LogoSpec?
+    /// ジェネレーターの素材の設定。ジェネレーター以外では nil
+    var generator: GeneratorSpec?
 }
 
 /// ライブラリのファイルの置き場所
@@ -75,6 +79,7 @@ enum LibraryIndex {
             switch item.kind {
             case .text: return item.text != nil
             case .logo: return item.logo != nil
+            case .generator: return item.generator != nil
             case .video, .image: break
             }
             return fileManager.fileExists(atPath: directories.media.appending(path: item.fileName).path(percentEncoded: false))

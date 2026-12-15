@@ -24,6 +24,8 @@ struct SimpleVJApp: App {
         let library = LibraryStore()
         // 初めて起動したときは、ロゴを最初から素材に入れておく
         library.addDefaultLogoIfNeeded()
+        // その場で描く動画素材（8 種類）も最初から入れておく
+        library.addDefaultGeneratorsIfNeeded()
         _library = State(initialValue: library)
         let decks = DeckController(renderer: renderer)
         _decks = State(initialValue: decks)

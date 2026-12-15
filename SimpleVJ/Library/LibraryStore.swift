@@ -161,6 +161,42 @@ final class LibraryStore {
         return items[index]
     }
 
+    // MARK: - ジェネレーターの素材
+
+    /// 初回に入れたしるしのファイル（ロゴとは別。ロゴより後に足したので、もう使っている iPad でも 1 回だけ入る）
+    var defaultGeneratorsMarker: URL { directories.root.appending(path: "default-generators-added", directoryHint: .notDirectory) }
+
+    /// ジェネレーターの素材を追加する
+    @discardableResult
+    func addGenerator(_ spec: GeneratorSpec) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .generator, fileName: "", addedAt: .now, generator: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// 初めて起動したときだけ、8 種類の図柄を 1 件ずつ入れる。入れたら true
+    @discardableResult
+    func addDefaultGeneratorsIfNeeded() -> Bool {
+        guard !FileManager.default.fileExists(atPath: defaultGeneratorsMarker.path(percentEncoded: false)) else { return false }
+        for pattern in GeneratorPattern.allCases {
+            items.append(MediaItem(id: UUID(), kind: .generator, fileName: "", addedAt: .now, generator: pattern.defaultSpec))
+        }
+        save()
+        try? Data().write(to: defaultGeneratorsMarker, options: .atomic)
+        return true
+    }
+
+    /// ジェネレーターの素材を直す。直した後の素材を返す（見つからなければ nil）
+    @discardableResult
+    func updateGenerator(_ id: UUID, spec: GeneratorSpec) -> MediaItem? {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.kind == .generator }) else { return nil }
+        items[index].generator = spec
+        save()
+        thumbnails.remove(id: id)
+        return items[index]
+    }
+
     // MARK: - サムネイル
 
     func thumbnail(for item: MediaItem) async -> UIImage? {

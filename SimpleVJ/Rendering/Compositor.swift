@@ -31,7 +31,7 @@ enum Compositor {
         time: TimeInterval,
         context: EffectContext
     ) -> CIImage? {
-        guard let frame = source?.frame(at: time) else { return nil }
+        guard let frame = source?.frame(at: time, beat: context.beat) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill)
         return applyEffects(effects, to: fitted, canvas: canvas, context: context)
     }
@@ -45,7 +45,7 @@ enum Compositor {
         context: EffectContext
     ) -> CIImage? {
         let opacity = min(max(state.overlayOpacity, 0), 1)
-        guard state.overlayVisible, opacity > 0, let frame = state.overlay?.frame(at: time) else { return nil }
+        guard state.overlayVisible, opacity > 0, let frame = state.overlay?.frame(at: time, beat: context.beat) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill, background: nil)
         let effected = applyEffects(state.overlayEffects, to: fitted, canvas: canvas, context: context)
         guard opacity < 1 else { return effected }

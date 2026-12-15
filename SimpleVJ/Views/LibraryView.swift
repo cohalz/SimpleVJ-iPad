@@ -12,6 +12,8 @@ struct LibraryView: View {
     @State private var textEditing: TextEditing?
     /// 開いているロゴの編集画面
     @State private var logoEditing: MediaItem?
+    /// 開いているジェネレーターの設定画面
+    @State private var generatorEditing: MediaItem?
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
 
@@ -48,6 +50,13 @@ struct LibraryView: View {
                                             Label("文字を編集", systemImage: "character.cursor.ibeam")
                                         }
                                     }
+                                    if item.kind == .generator {
+                                        Button {
+                                            generatorEditing = item
+                                        } label: {
+                                            Label("生成の設定", systemImage: "slider.horizontal.3")
+                                        }
+                                    }
                                     if item.kind == .logo {
                                         Button {
                                             logoEditing = item
@@ -77,6 +86,13 @@ struct LibraryView: View {
         .sheet(item: $logoEditing) { item in
             LogoEditorView(initial: item.logo ?? LogoSpec()) { spec in
                 saveLogo(spec, item: item)
+            }
+        }
+        .sheet(item: $generatorEditing) { item in
+            if let spec = item.generator {
+                GeneratorEditorView(initial: spec) { updated in
+                    saveGenerator(updated, item: item)
+                }
             }
         }
         .onChange(of: pickerSelection) { _, selection in
@@ -111,6 +127,17 @@ struct LibraryView: View {
                 Text("取り込み中（残り \(store.importingCount) 件）")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            Menu {
+                ForEach(GeneratorPattern.allCases) { pattern in
+                    Button {
+                        store.addGenerator(pattern.defaultSpec)
+                    } label: {
+                        Label(pattern.displayName, systemImage: pattern.systemImage)
+                    }
+                }
+            } label: {
+                Label("動画を生成", systemImage: "wand.and.stars")
             }
             Button {
                 // 追加してすぐ色・大きさ・位置を選べるよう、編集画面を開く
@@ -147,6 +174,16 @@ struct LibraryView: View {
             return
         }
         guard let updated = store.updateText(item.id, spec: spec) else { return }
+        let url = store.url(for: updated)
+        Task {
+            await decks.reloadDecks(using: updated, url: url)
+            await overlay.reload(using: updated, url: url)
+        }
+    }
+
+    /// ジェネレーターの設定画面の「保存」。直したらデッキとオーバーレイにも反映する
+    private func saveGenerator(_ spec: GeneratorSpec, item: MediaItem) {
+        guard let updated = store.updateGenerator(item.id, spec: spec) else { return }
         let url = store.url(for: updated)
         Task {
             await decks.reloadDecks(using: updated, url: url)
@@ -216,6 +253,7 @@ private struct LibraryCell: View {
         case .image: nil
         case .text: "文字"
         case .logo: "ロゴ"
+        case .generator: item.generator?.pattern.displayName ?? "生成"
         }
         if let text {
             Text(text)
@@ -234,6 +272,7 @@ private struct LibraryCell: View {
         case .image: "画像"
         case .text: "文字: \(item.text?.text ?? "")"
         case .logo: "ロゴ"
+        case .generator: "生成: \(item.generator?.pattern.displayName ?? "")"
         }
     }
 
