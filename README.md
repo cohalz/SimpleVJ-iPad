@@ -47,10 +47,22 @@ Push 通知、iCloud など、Personal Team で使えない capability は使わ
 
 外部ディスプレイにはマスター映像だけを全画面で出し、iPad には操作画面を残す。プレビュー右上のバッジに接続状態が出て、押すと Fit / Fill を切り替えられる。
 
-- シミュレーター: Simulator アプリのメニュー I/O → External Displays で解像度を選ぶとつながり、Disabled で外れる
 - 実機: USB-C の HDMI アダプターでつなぐか、コントロールセンターの画面ミラーリングで AirPlay 先を選ぶ
+- iPad の 設定 → マルチタスクとジェスチャ を「フルスクリーンApp」にしておく（「ウインドウ表示アプリ」では iPad 全体のミラーリングになることがある。2026-12-15 に iPad Air M3・iPadOS 27 で確認）
+- シミュレーターの外部画面（`xcrun simctl io <device> screenConfig --display=external power on`）は、何も描かれず確認に使えなかった
 
 再生中に何度か抜き差しして、落ちないこと・つなぎ直すと映像が戻ることを確かめる。
+
+iOS 27 の SDK でビルドしたアプリは、Info.plist の宣言だけでは外部ディスプレイ用のシーンが作られない。
+操作画面のビューコントローラーから `registerSceneAccessory(.externalNonInteractive(...))` で登録している（`ExternalDisplayAccessoryViewController`）。
+
+## 実機で起きたことを調べる
+
+起動・シーン・画面の接続・メモリ警告は、アプリの `Documents/diagnostics.log` に記録している。iPad を Mac につないで取り出す。
+
+```bash
+xcrun devicectl device copy from --device <iPad の UDID> --domain-type appDataContainer --domain-identifier com.github.cohalz.SimpleVJ --source Documents/diagnostics.log --destination diagnostics.log
+```
 
 ## ディレクトリ構成
 

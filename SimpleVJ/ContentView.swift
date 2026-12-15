@@ -30,6 +30,12 @@ struct ContentView: View {
             .padding()
         }
         .background(Color.black)
+        // iOS 27 以降で外部ディスプレイにマスター映像を出すための登録（見えない）
+        .background {
+            ExternalDisplayAccessory()
+                .frame(width: 0, height: 0)
+                .accessibilityHidden(true)
+        }
         .preferredColorScheme(.dark)
     }
 
