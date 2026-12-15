@@ -33,4 +33,14 @@ struct AppConfigurationTests {
             "UIInterfaceOrientationLandscapeRight",
         ])
     }
+
+    @Test("外部ディスプレイ用のシーンのロールを宣言し、このアプリのシーンデリゲートで作る")
+    func externalDisplaySceneIsDeclared() throws {
+        let manifest = try #require(info["UIApplicationSceneManifest"] as? [String: Any])
+        let configurations = try #require(manifest["UISceneConfigurations"] as? [String: Any])
+        let external = try #require(configurations["UIWindowSceneSessionRoleExternalDisplayNonInteractive"] as? [[String: Any]])
+        let delegateName = try #require(external.first?["UISceneDelegateClassName"] as? String)
+        #expect(delegateName == "SimpleVJ.ExternalDisplaySceneDelegate")
+        #expect(NSClassFromString(delegateName) != nil, "宣言したクラスが実在する")
+    }
 }

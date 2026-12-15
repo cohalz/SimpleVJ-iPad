@@ -1,4 +1,8 @@
 import UIKit
+import os
+
+/// シーンの接続・切断のログ（Console.app で subsystem com.github.cohalz.SimpleVJ を見る）
+let sceneLog = Logger(subsystem: "com.github.cohalz.SimpleVJ", category: "Scene")
 
 /// アプリ全体で 1 つずつ使うもの。外部ディスプレイのシーン（SwiftUI の外で UIKit が作る）からも参照する。
 @MainActor
@@ -31,6 +35,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         options: UIScene.ConnectionOptions
     ) -> UISceneConfiguration {
         let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        sceneLog.info("シーンの設定を求められた: role=\(connectingSceneSession.role.rawValue, privacy: .public)")
         if connectingSceneSession.role == .windowExternalDisplayNonInteractive {
             configuration.delegateClass = ExternalDisplaySceneDelegate.self
         }
@@ -47,7 +52,11 @@ final class ExternalDisplaySceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene,
               let services = AppServices.shared,
               let renderer = services.renderer
-        else { return }
+        else {
+            sceneLog.error("外部ディスプレイのシーンを作れなかった（Renderer がない）")
+            return
+        }
+        sceneLog.info("外部ディスプレイがつながった: \(windowScene.screen.nativeBounds.width)x\(windowScene.screen.nativeBounds.height)")
 
         let outputView = MetalOutputView(device: renderer.device, scaleMode: services.externalDisplay.scaleMode)
         let viewController = UIViewController()
@@ -62,6 +71,7 @@ final class ExternalDisplaySceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func sceneDidDisconnect(_ scene: UIScene) {
+        sceneLog.info("外部ディスプレイが外れた")
         AppServices.shared?.externalDisplay.disconnect()
         window?.isHidden = true
         window = nil
