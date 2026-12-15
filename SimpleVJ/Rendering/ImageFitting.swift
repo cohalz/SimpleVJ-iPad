@@ -1,11 +1,20 @@
 import CoreImage
 
 /// 画像を決まった大きさの枠に収めるときの方法。
-enum ScaleMode: Sendable {
+enum ScaleMode: String, CaseIterable, Identifiable, Sendable {
     /// 全体が収まるように縮小し、余白は黒で埋める
     case fit
     /// 枠を埋めるように拡大・縮小し、はみ出した部分は切り落とす
     case fill
+
+    var id: String { rawValue }
+
+    var displayName: String {
+        switch self {
+        case .fit: "Fit（全体を表示）"
+        case .fill: "Fill（画面を埋める）"
+        }
+    }
 }
 
 /// 画像を原点 (0, 0) から始まる枠に収める。

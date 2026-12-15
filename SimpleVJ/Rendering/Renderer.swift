@@ -63,6 +63,11 @@ final class Renderer: NSObject, @unchecked Sendable {
         }
     }
 
+    /// 登録中の表示先の数（テスト用）
+    var outputCount: Int {
+        outputs.withLock { list in list.filter { $0.target != nil }.count }
+    }
+
     // MARK: - レンダーループの開始・一時停止
 
     /// レンダースレッドを立ち上げる。2 回目以降の呼び出しでは一時停止を解除するだけ。

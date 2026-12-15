@@ -40,7 +40,8 @@ final class MetalOutputView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let scale = window?.screen.scale ?? traitCollection.displayScale
+        // 外部ディスプレイのウィンドウでは、そのディスプレイの倍率を使う
+        let scale = window?.windowScene?.screen.scale ?? traitCollection.displayScale
         let size = CGSize(width: bounds.width * scale, height: bounds.height * scale)
         metalLayer.contentsScale = scale
         metalLayer.drawableSize = size

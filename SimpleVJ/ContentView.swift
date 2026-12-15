@@ -7,6 +7,7 @@ struct ContentView: View {
     let decks: DeckController
     let mix: MixController
     let effects: EffectsController
+    let externalDisplay: ExternalDisplayController
 
     /// プレビューのドラッグを始めたときのクロスフェーダーの位置
     @State private var dragStartCrossfade: Double?
@@ -39,6 +40,10 @@ struct ContentView: View {
                 }
                 .overlay {
                     crossfadeDragArea
+                }
+                .overlay(alignment: .topTrailing) {
+                    ExternalDisplayBadge(externalDisplay: externalDisplay)
+                        .padding(8)
                 }
                 .frame(maxWidth: .infinity)
         } else {
@@ -80,6 +85,37 @@ struct ContentView: View {
         library: LibraryStore(),
         decks: DeckController(renderer: renderer),
         mix: MixController(renderer: renderer),
-        effects: EffectsController(renderer: renderer)
+        effects: EffectsController(renderer: renderer),
+        externalDisplay: ExternalDisplayController(renderer: renderer)
     )
+}
+
+/// 外部ディスプレイの接続状態と、Fit/Fill の切り替え。プレビューの右上に出す。
+private struct ExternalDisplayBadge: View {
+    @Bindable var externalDisplay: ExternalDisplayController
+
+    var body: some View {
+        Menu {
+            Picker("外部ディスプレイへの収め方", selection: $externalDisplay.scaleMode) {
+                ForEach(ScaleMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+        } label: {
+            Label(title, systemImage: externalDisplay.isConnected ? "tv.fill" : "tv")
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.black.opacity(0.6), in: Capsule())
+                .foregroundStyle(externalDisplay.isConnected ? .green : .secondary)
+        }
+    }
+
+    private var title: String {
+        guard externalDisplay.isConnected, let size = externalDisplay.resolution else {
+            return "外部出力なし"
+        }
+        let mode = externalDisplay.scaleMode == .fit ? "Fit" : "Fill"
+        return "外部出力 \(Int(size.width))×\(Int(size.height)) \(mode)"
+    }
 }

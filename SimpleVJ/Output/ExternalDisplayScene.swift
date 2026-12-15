@@ -1,0 +1,69 @@
+import UIKit
+
+/// アプリ全体で 1 つずつ使うもの。外部ディスプレイのシーン（SwiftUI の外で UIKit が作る）からも参照する。
+@MainActor
+final class AppServices {
+    static private(set) var shared: AppServices?
+
+    let renderer: Renderer?
+    let externalDisplay: ExternalDisplayController
+
+    private init(renderer: Renderer?) {
+        self.renderer = renderer
+        externalDisplay = ExternalDisplayController(renderer: renderer)
+    }
+
+    /// アプリの起動時に 1 回だけ呼ぶ
+    static func bootstrap() -> AppServices {
+        if let shared { return shared }
+        let services = AppServices(renderer: Renderer())
+        shared = services
+        return services
+    }
+}
+
+/// 外部ディスプレイ用のシーンを、このアプリのシーンデリゲートで作らせる。
+/// （指定しないと、iPad の画面がそのまま外部ディスプレイにミラーリングされる）
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        configurationForConnecting connectingSceneSession: UISceneSession,
+        options: UIScene.ConnectionOptions
+    ) -> UISceneConfiguration {
+        let configuration = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        if connectingSceneSession.role == .windowExternalDisplayNonInteractive {
+            configuration.delegateClass = ExternalDisplaySceneDelegate.self
+        }
+        return configuration
+    }
+}
+
+/// 外部ディスプレイ（HDMI・AirPlay）にマスター映像だけを全画面で出す。
+/// ケーブルの抜き差しで落ちないよう、切断されたら描画対象から外してからウィンドウを捨てる。
+final class ExternalDisplaySceneDelegate: UIResponder, UIWindowSceneDelegate {
+    var window: UIWindow?
+
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene,
+              let services = AppServices.shared,
+              let renderer = services.renderer
+        else { return }
+
+        let outputView = MetalOutputView(device: renderer.device, scaleMode: services.externalDisplay.scaleMode)
+        let viewController = UIViewController()
+        viewController.view = outputView
+        let window = UIWindow(windowScene: windowScene)
+        window.rootViewController = viewController
+        window.backgroundColor = .black
+        window.isHidden = false
+        self.window = window
+
+        services.externalDisplay.connect(target: outputView.target, resolution: windowScene.screen.nativeBounds.size)
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        AppServices.shared?.externalDisplay.disconnect()
+        window?.isHidden = true
+        window = nil
+    }
+}
