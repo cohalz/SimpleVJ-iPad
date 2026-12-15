@@ -16,9 +16,10 @@ struct EffectSlot: Identifiable, Equatable, Codable, Sendable {
     }
 }
 
-/// 1 つの対象（デッキ A・B、マスター）にかけるエフェクトの並び。最大 4 段。
+/// 1 つの対象（デッキ A・B、オーバーレイ、マスター）にかけるエフェクトの並び。最大 8 段。
+/// （全部の対象で 8 段ずつ使うと重いが、間に合わないフレームは飛ばし、熱くなったらフレームレートを下げる）
 struct EffectChain: Equatable, Sendable {
-    static let maxCount = 4
+    static let maxCount = 8
 
     private(set) var slots: [EffectSlot] = []
 

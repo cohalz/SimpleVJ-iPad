@@ -86,15 +86,15 @@ struct EffectKindTests {
 }
 
 struct EffectChainTests {
-    @Test("最大 4 段まで追加でき、5 段目は追加しない")
-    func maxFour() {
+    @Test("最大 8 段まで追加でき、9 段目は追加しない")
+    func maxEight() {
         var chain = EffectChain()
-        for _ in 0..<4 {
+        for _ in 0..<8 {
             #expect(chain.append(.blur) != nil)
         }
         #expect(chain.isFull)
         #expect(chain.append(.invert) == nil)
-        #expect(chain.slots.count == 4)
+        #expect(chain.slots.count == 8)
     }
 
     @Test("オフの段は Renderer に渡さない")
@@ -199,7 +199,7 @@ struct EffectsControllerTests {
     @Test("いっぱいの対象には追加されない")
     func fullChain() throws {
         let (effects, _) = try make()
-        for _ in 0..<6 {
+        for _ in 0..<(EffectChain.maxCount + 2) {
             effects.add(.invert, to: .deckA)
         }
         #expect(effects.chain(for: .deckA).slots.count == EffectChain.maxCount)

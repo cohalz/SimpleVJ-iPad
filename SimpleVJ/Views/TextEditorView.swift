@@ -48,14 +48,7 @@ struct TextEditorView: View {
                 }
 
                 Section("フォント") {
-                    Picker("フォント", selection: $spec.font) {
-                        ForEach(TextFont.allCases) { font in
-                            Text(font.displayName)
-                                .font(Font(font.uiFont(size: 17)))
-                                .tag(font)
-                        }
-                    }
-                    .pickerStyle(.menu)
+                    FontGrid(selection: $spec.font, sample: spec.text)
                 }
 
                 Section {
@@ -210,5 +203,53 @@ private extension View {
         } else {
             self
         }
+    }
+}
+
+/// フォントの選択。マスごとに、入力中の文字をそのフォントで表示して比べられるようにする。
+private struct FontGrid: View {
+    @Binding var selection: TextFont
+    let sample: String
+
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 8)]
+
+    /// 見本に出す文字。入力中の文字の 1 行目、空なら英字と日本語を混ぜた見本
+    private var previewText: String {
+        let firstLine = sample.split(separator: "\n").first.map(String.init)?.trimmingCharacters(in: .whitespaces) ?? ""
+        return firstLine.isEmpty ? "VJ あア 123" : firstLine
+    }
+
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(TextFont.allCases) { font in
+                Button {
+                    selection = font
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(previewText)
+                            .font(Font(font.uiFont(size: 22)))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.4)
+                            // Zapfino のように背の高いフォントでもマスの高さをそろえる
+                            .frame(maxWidth: .infinity, minHeight: 36, maxHeight: 36, alignment: .leading)
+                            .clipped()
+                        Text(font.displayName)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .padding(8)
+                    .background(Color.white.opacity(selection == font ? 0.18 : 0.06), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(selection == font ? Color.accentColor : .clear, lineWidth: 2)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(font.displayName)
+                .accessibilityAddTraits(selection == font ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
     }
 }

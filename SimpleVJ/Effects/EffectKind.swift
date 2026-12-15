@@ -17,12 +17,30 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case bpmBump
     case bpmStrobe
     case logoBounce
+    // 2 回目に足したもの（中身は EffectKind+More.swift）
+    case posterize
+    case thermal
+    case xRay
+    case comic
+    case vignette
+    case bloom
+    case motionBlur
+    case twirl
+    case bulge
+    case crystallize
+    case halftone
+    case triangleKaleidoscope
+    case edges
+    case rgbSplit
+    case blockNoise
+    case bpmFlash
+    case bpmZoom
 
     var id: String { rawValue }
 
     /// 拍に合わせて動くエフェクトか
     var isBeatSynced: Bool {
-        self == .bpmBump || self == .bpmStrobe
+        [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom].contains(self)
     }
 
     var displayName: String {
@@ -40,6 +58,23 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .bpmBump: "BPM バンプ"
         case .bpmStrobe: "BPM ストロボ"
         case .logoBounce: "ロゴバウンス"
+        case .posterize: "ポスタリゼーション"
+        case .thermal: "サーマル"
+        case .xRay: "X 線"
+        case .comic: "コミック"
+        case .vignette: "ビネット"
+        case .bloom: "ブルーム"
+        case .motionBlur: "モーションブラー"
+        case .twirl: "ツイスト"
+        case .bulge: "膨らみ"
+        case .crystallize: "クリスタライズ"
+        case .halftone: "ハーフトーン"
+        case .triangleKaleidoscope: "三角万華鏡"
+        case .edges: "エッジ"
+        case .rgbSplit: "RGB ずらし"
+        case .blockNoise: "ブロックノイズ"
+        case .bpmFlash: "BPM フラッシュ"
+        case .bpmZoom: "BPM ズーム"
         }
     }
 
@@ -58,6 +93,21 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .bpmBump: ["量", "戻る速さ"]
         case .bpmStrobe: ["何拍ごとか（1 / 2 / 4）"]
         case .logoBounce: ["大きさ", "速さ", "色の変化"]
+        case .posterize: ["色の段階"]
+        case .thermal, .xRay, .comic: []
+        case .vignette: ["強さ", "明るい範囲"]
+        case .bloom: ["半径", "強さ"]
+        case .motionBlur: ["半径", "向き"]
+        case .twirl: ["中心 X", "中心 Y", "ねじる強さ"]
+        case .bulge: ["中心 X", "中心 Y", "膨らみ"]
+        case .crystallize: ["大きさ"]
+        case .halftone: ["網点の大きさ", "角度"]
+        case .triangleKaleidoscope: ["中心 X", "中心 Y", "三角形の大きさ"]
+        case .edges: ["強さ"]
+        case .rgbSplit: ["ずらす量", "向き"]
+        case .blockNoise: ["ずらす量", "帯の数", "ずれる帯の割合"]
+        case .bpmFlash: ["強さ", "戻る速さ"]
+        case .bpmZoom: ["強さ", "戻る速さ"]
         }
     }
 
@@ -77,6 +127,21 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .bpmStrobe: EffectParameters(x: 0, y: 0.5, z: 0.5)
         // 大きさ 35%、速さ 画面の幅の 20% / 秒、色の変化 あり
         case .logoBounce: EffectParameters(x: 0.25, y: 0.15 / 0.55, z: 0.5)
+        case .posterize: EffectParameters(x: 0.2, y: 0.5, z: 0.5)
+        case .thermal, .xRay, .comic: EffectParameters(x: 0.5, y: 0.5, z: 0.5)
+        case .vignette: EffectParameters(x: 0.8, y: 0.6, z: 0.5)
+        case .bloom: EffectParameters(x: 0.4, y: 0.5, z: 0.5)
+        case .motionBlur: EffectParameters(x: 0.3, y: 0, z: 0.5)
+        case .twirl: EffectParameters(x: 0.5, y: 0.5, z: 0.75)
+        case .bulge: EffectParameters(x: 0.5, y: 0.5, z: 0.8)
+        case .crystallize: EffectParameters(x: 0.3, y: 0.5, z: 0.5)
+        case .halftone: EffectParameters(x: 0.2, y: 0.25, z: 0.5)
+        case .triangleKaleidoscope: EffectParameters(x: 0.5, y: 0.5, z: 0.4)
+        case .edges: EffectParameters(x: 0.3, y: 0.5, z: 0.5)
+        case .rgbSplit: EffectParameters(x: 0.3, y: 0, z: 0.5)
+        case .blockNoise: EffectParameters(x: 0.4, y: 0.4, z: 0.4)
+        case .bpmFlash: EffectParameters(x: 0.6, y: 0.5, z: 0.5)
+        case .bpmZoom: EffectParameters(x: 0.6, y: 0.5, z: 0.5)
         }
     }
 
@@ -98,6 +163,23 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .bpmBump: bpmBump(image, p, beat: context.beat)
         case .bpmStrobe: bpmStrobe(image, p, beat: context.beat)
         case .logoBounce: logoBounce(image, p, time: context.time ?? 0)
+        case .posterize: posterize(image, p)
+        case .thermal: thermal(image)
+        case .xRay: xRay(image)
+        case .comic: comic(image)
+        case .vignette: vignette(image, p)
+        case .bloom: bloom(image, p)
+        case .motionBlur: motionBlur(image, p)
+        case .twirl: twirl(image, p)
+        case .bulge: bulge(image, p)
+        case .crystallize: crystallize(image, p)
+        case .halftone: halftone(image, p)
+        case .triangleKaleidoscope: triangleKaleidoscope(image, p)
+        case .edges: edges(image, p)
+        case .rgbSplit: rgbSplit(image, p)
+        case .blockNoise: blockNoise(image, p, time: context.time ?? 0)
+        case .bpmFlash: bpmFlash(image, p, beat: context.beat)
+        case .bpmZoom: bpmZoom(image, p, beat: context.beat)
         }
         return (output ?? image).cropped(to: extent)
     }

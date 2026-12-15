@@ -99,9 +99,9 @@ struct LogoBounceTests {
         #expect(output.extent == CGRect(origin: .zero, size: canvas))
     }
 
-    @Test("選択画面の「形」に並ぶ")
+    @Test("選択画面の「形・歪み」に並ぶ")
     func catalog() {
-        let shape = EffectCatalog.categories.first { $0.name == "形" }
+        let shape = EffectCatalog.categories.first { $0.name == "形・歪み" }
         #expect(shape?.kinds.contains(.logoBounce) == true)
     }
 }

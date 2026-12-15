@@ -31,23 +31,56 @@ struct TextSpec: Codable, Hashable, Sendable {
 }
 
 enum TextFont: String, Codable, CaseIterable, Identifiable, Sendable {
+    // 保存した文字の素材が読めなくならないよう、既存の case 名（rawValue）は変えない
     case gothic
+    case gothicLight
     case mincho
+    case minchoLight
     case rounded
     case system
-    case monospaced
     case futura
+    case avenirHeavy
+    case avenirCondensedHeavy
+    case helveticaBold
+    case rockwellBold
+    case didotBold
+    case bodoniBold
+    case copperplateBold
+    case typewriterBold
+    case chalkduster
+    case markerFelt
+    case bradleyHand
+    case snellRoundhand
+    case zapfino
+    case monospaced
+    case courierBold
 
     var id: String { rawValue }
 
     var displayName: String {
         switch self {
         case .gothic: "ゴシック"
+        case .gothicLight: "ゴシック細"
         case .mincho: "明朝"
+        case .minchoLight: "明朝細"
         case .rounded: "丸ゴシック"
         case .system: "システム"
-        case .monospaced: "等幅"
         case .futura: "Futura"
+        case .avenirHeavy: "Avenir Next Heavy"
+        case .avenirCondensedHeavy: "Avenir Next Condensed"
+        case .helveticaBold: "Helvetica Neue Bold"
+        case .rockwellBold: "Rockwell Bold"
+        case .didotBold: "Didot Bold"
+        case .bodoniBold: "Bodoni 72 Bold"
+        case .copperplateBold: "Copperplate Bold"
+        case .typewriterBold: "American Typewriter"
+        case .chalkduster: "Chalkduster"
+        case .markerFelt: "Marker Felt"
+        case .bradleyHand: "Bradley Hand"
+        case .snellRoundhand: "Snell Roundhand"
+        case .zapfino: "Zapfino"
+        case .monospaced: "等幅（Menlo）"
+        case .courierBold: "Courier New Bold"
         }
     }
 
@@ -55,11 +88,27 @@ enum TextFont: String, Codable, CaseIterable, Identifiable, Sendable {
     var postScriptName: String? {
         switch self {
         case .gothic: "HiraginoSans-W6"
+        case .gothicLight: "HiraginoSans-W3"
         case .mincho: "HiraMinProN-W6"
+        case .minchoLight: "HiraMinProN-W3"
         case .rounded: "HiraMaruProN-W4"
         case .system: nil
-        case .monospaced: "Menlo-Bold"
         case .futura: "Futura-Bold"
+        case .avenirHeavy: "AvenirNext-Heavy"
+        case .avenirCondensedHeavy: "AvenirNextCondensed-Heavy"
+        case .helveticaBold: "HelveticaNeue-Bold"
+        case .rockwellBold: "Rockwell-Bold"
+        case .didotBold: "Didot-Bold"
+        case .bodoniBold: "BodoniSvtyTwoITCTT-Bold"
+        case .copperplateBold: "Copperplate-Bold"
+        case .typewriterBold: "AmericanTypewriter-Bold"
+        case .chalkduster: "Chalkduster"
+        case .markerFelt: "MarkerFelt-Wide"
+        case .bradleyHand: "BradleyHandITCTT-Bold"
+        case .snellRoundhand: "SnellRoundhand-Black"
+        case .zapfino: "Zapfino"
+        case .monospaced: "Menlo-Bold"
+        case .courierBold: "CourierNewPS-BoldMT"
         }
     }
 

@@ -11,10 +11,11 @@ enum EffectCatalog {
     }
 
     static let categories: [Category] = [
-        Category(name: "色", kinds: [.colorControls, .hueRotate, .invert, .monochrome, .twoTone]),
-        Category(name: "ぼかし", kinds: [.blur, .zoomBlur]),
-        Category(name: "形", kinds: [.pixellate, .kaleidoscope, .mirror, .logoBounce]),
-        Category(name: "拍", kinds: [.bpmBump, .bpmStrobe]),
+        Category(name: "色", kinds: [.colorControls, .hueRotate, .invert, .monochrome, .twoTone, .posterize, .thermal, .xRay, .comic, .vignette]),
+        Category(name: "ぼかし・光", kinds: [.blur, .zoomBlur, .motionBlur, .bloom]),
+        Category(name: "形・歪み", kinds: [.pixellate, .kaleidoscope, .triangleKaleidoscope, .mirror, .twirl, .bulge, .crystallize, .halftone, .edges, .logoBounce]),
+        Category(name: "グリッチ", kinds: [.rgbSplit, .blockNoise]),
+        Category(name: "拍", kinds: [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom]),
     ]
 }
 

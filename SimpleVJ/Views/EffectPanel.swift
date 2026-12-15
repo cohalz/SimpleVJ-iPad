@@ -48,38 +48,7 @@ struct EffectPanel: View {
         let target = effects.selectedTarget
         let chain = effects.chain(for: target)
         return HStack(spacing: 8) {
-            ForEach(Array(chain.slots.enumerated()), id: \.element.id) { index, slot in
-                EffectChip(
-                    slot: slot,
-                    isEditing: effects.selectedSlotID == slot.id,
-                    onToggle: { effects.toggle(slot.id, in: target) },
-                    onEdit: { effects.selectedSlotID = slot.id }
-                )
-                .contextMenu {
-                    Button {
-                        effects.selectedSlotID = slot.id
-                    } label: {
-                        Label("パラメーターを編集", systemImage: "slider.horizontal.3")
-                    }
-                    Button {
-                        effects.move(slot.id, in: target, by: -1)
-                    } label: {
-                        Label("前へ（先にかける）", systemImage: "arrow.left")
-                    }
-                    .disabled(index == 0)
-                    Button {
-                        effects.move(slot.id, in: target, by: 1)
-                    } label: {
-                        Label("後ろへ（後でかける）", systemImage: "arrow.right")
-                    }
-                    .disabled(index == chain.slots.count - 1)
-                    Button(role: .destructive) {
-                        effects.remove(slot.id, from: target)
-                    } label: {
-                        Label("削除", systemImage: "trash")
-                    }
-                }
-            }
+            // 「追加」は左端に置き、段が増えても同じ場所にあるようにする
             Button {
                 isPickerPresented = true
             } label: {
@@ -89,7 +58,47 @@ struct EffectPanel: View {
                     .background(Color.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
             }
             .disabled(chain.isFull)
-            Spacer(minLength: 0)
+            // 8 段まで並ぶと横にはみ出すので、段の並びは横にスクロールできるようにする
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(chain.slots.enumerated()), id: \.element.id) { index, slot in
+                        chip(slot, index: index, count: chain.slots.count, target: target)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chip(_ slot: EffectSlot, index: Int, count: Int, target: EffectTarget) -> some View {
+        EffectChip(
+            slot: slot,
+            isEditing: effects.selectedSlotID == slot.id,
+            onToggle: { effects.toggle(slot.id, in: target) },
+            onEdit: { effects.selectedSlotID = slot.id }
+        )
+        .contextMenu {
+            Button {
+                effects.selectedSlotID = slot.id
+            } label: {
+                Label("パラメーターを編集", systemImage: "slider.horizontal.3")
+            }
+            Button {
+                effects.move(slot.id, in: target, by: -1)
+            } label: {
+                Label("前へ（先にかける）", systemImage: "arrow.left")
+            }
+            .disabled(index == 0)
+            Button {
+                effects.move(slot.id, in: target, by: 1)
+            } label: {
+                Label("後ろへ（後でかける）", systemImage: "arrow.right")
+            }
+            .disabled(index == count - 1)
+            Button(role: .destructive) {
+                effects.remove(slot.id, from: target)
+            } label: {
+                Label("削除", systemImage: "trash")
+            }
         }
     }
 }
