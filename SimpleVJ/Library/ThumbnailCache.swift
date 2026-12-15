@@ -17,7 +17,7 @@ enum ThumbnailGenerator {
         switch kind {
         case .video: try await videoThumbnail(url: url)
         case .image: try imageThumbnail(url: url)
-        case .text: throw Failure.unreadable
+        case .text, .logo: throw Failure.unreadable
         }
     }
 
@@ -73,9 +73,12 @@ final class ThumbnailCache: @unchecked Sendable {
             memory.setObject(image, forKey: key)
             return image
         }
+        let thumbnailSize = CGSize(width: ThumbnailGenerator.maxPixelSize, height: ThumbnailGenerator.maxPixelSize * 9 / 16)
         let made: CGImage? = if let spec = item.text {
-            // 文字の素材は設定から描く
-            TextRenderer.cgImage(spec, size: CGSize(width: ThumbnailGenerator.maxPixelSize, height: ThumbnailGenerator.maxPixelSize * 9 / 16))
+            // 文字・ロゴの素材は設定から描く
+            TextRenderer.cgImage(spec, size: thumbnailSize)
+        } else if let spec = item.logo {
+            LogoRenderer.cgImage(spec, size: thumbnailSize)
         } else {
             try? await ThumbnailGenerator.make(url: mediaURL, kind: item.kind)
         }

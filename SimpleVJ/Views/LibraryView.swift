@@ -1,7 +1,7 @@
 import PhotosUI
 import SwiftUI
 
-/// 素材ライブラリの一覧。カメラロールからの追加、文字の素材の追加・編集、
+/// 素材ライブラリの一覧。カメラロールからの追加、文字・ロゴの素材の追加・編集、
 /// タップで選択中のデッキへの読み込み、長押しメニューからの削除ができる。
 struct LibraryView: View {
     let store: LibraryStore
@@ -10,6 +10,8 @@ struct LibraryView: View {
     @State private var pickerSelection: [PhotosPickerItem] = []
     /// 開いている文字の編集画面
     @State private var textEditing: TextEditing?
+    /// 開いているロゴの編集画面
+    @State private var logoEditing: MediaItem?
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
 
@@ -46,6 +48,13 @@ struct LibraryView: View {
                                             Label("文字を編集", systemImage: "character.cursor.ibeam")
                                         }
                                     }
+                                    if item.kind == .logo {
+                                        Button {
+                                            logoEditing = item
+                                        } label: {
+                                            Label("ロゴを編集", systemImage: "paintbrush")
+                                        }
+                                    }
                                     Button(role: .destructive) {
                                         // 再生中のファイルを消さないよう、先にデッキから外す
                                         decks.ejectDecks(using: item)
@@ -63,6 +72,11 @@ struct LibraryView: View {
         .sheet(item: $textEditing) { editing in
             TextEditorView(initial: editing.item?.text ?? TextSpec(text: "")) { spec in
                 saveText(spec, editing: editing)
+            }
+        }
+        .sheet(item: $logoEditing) { item in
+            LogoEditorView(initial: item.logo ?? LogoSpec()) { spec in
+                saveLogo(spec, item: item)
             }
         }
         .onChange(of: pickerSelection) { _, selection in
@@ -99,6 +113,12 @@ struct LibraryView: View {
                     .foregroundStyle(.secondary)
             }
             Button {
+                // 追加してすぐ色・大きさ・位置を選べるよう、編集画面を開く
+                logoEditing = store.addLogo()
+            } label: {
+                Label("ロゴを追加", systemImage: "seal")
+            }
+            Button {
                 textEditing = TextEditing(item: nil)
             } label: {
                 Label("文字を追加", systemImage: "textformat")
@@ -133,6 +153,16 @@ struct LibraryView: View {
             await overlay.reload(using: updated, url: url)
         }
     }
+
+    /// ロゴの編集画面の「保存」。直したらデッキとオーバーレイにも反映する
+    private func saveLogo(_ spec: LogoSpec, item: MediaItem) {
+        guard let updated = store.updateLogo(item.id, spec: spec) else { return }
+        let url = store.url(for: updated)
+        Task {
+            await decks.reloadDecks(using: updated, url: url)
+            await overlay.reload(using: updated, url: url)
+        }
+    }
 }
 
 /// 文字の編集画面を開く対象（新しく追加するときは item が nil）
@@ -157,14 +187,14 @@ private struct LibraryCell: View {
                         .scaledToFill()
                 }
             }
-            // 文字の素材は右下に文字を置くことがあるので、バッジは左上に出す
-            .overlay(alignment: item.kind == .text ? .topLeading : .bottomTrailing) {
+            // 文字・ロゴの素材は右下に置くことがあるので、バッジは左上に出す
+            .overlay(alignment: item.kind.hasFile ? .bottomTrailing : .topLeading) {
                 badge
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay {
-                // 文字の素材は背景が黒く、一覧の背景と見分けにくいので枠を付ける
-                if item.kind == .text {
+                // 文字・ロゴの素材は背景が黒く、一覧の背景と見分けにくいので枠を付ける
+                if !item.kind.hasFile {
                     RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.25), lineWidth: 1)
                 }
             }
@@ -185,6 +215,7 @@ private struct LibraryCell: View {
         case .video: item.duration.map(Self.format) ?? "動画"
         case .image: nil
         case .text: "文字"
+        case .logo: "ロゴ"
         }
         if let text {
             Text(text)
@@ -202,6 +233,7 @@ private struct LibraryCell: View {
         case .video: "動画"
         case .image: "画像"
         case .text: "文字: \(item.text?.text ?? "")"
+        case .logo: "ロゴ"
         }
     }
 

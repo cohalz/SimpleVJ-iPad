@@ -97,7 +97,7 @@ final class LibraryStore {
     func delete(_ item: MediaItem) {
         items.removeAll { $0.id == item.id }
         save()
-        // 文字の素材はファイルを持たない（ファイル名が空なので、消すとメディアのフォルダーごと消えてしまう）
+        // 文字・ロゴの素材はファイルを持たない（ファイル名が空なので、消すとメディアのフォルダーごと消えてしまう）
         if item.kind.hasFile, !item.fileName.isEmpty {
             try? FileManager.default.removeItem(at: url(for: item))
         }
@@ -123,6 +123,40 @@ final class LibraryStore {
         items[index].text = spec
         save()
         // 古いサムネイルを捨てて作り直させる
+        thumbnails.remove(id: id)
+        return items[index]
+    }
+
+    // MARK: - ロゴの素材
+
+    /// 初回に入れたしるしのファイル。消しても次の起動で勝手に戻さないために使う
+    var defaultLogoMarker: URL { directories.root.appending(path: "default-logo-added", directoryHint: .notDirectory) }
+
+    /// ロゴの素材を追加する
+    @discardableResult
+    func addLogo(_ spec: LogoSpec = LogoSpec()) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .logo, fileName: "", addedAt: .now, logo: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// 初めて起動したときだけ、ロゴの素材を 1 件入れる。入れたら true
+    @discardableResult
+    func addDefaultLogoIfNeeded() -> Bool {
+        let fileManager = FileManager.default
+        guard !fileManager.fileExists(atPath: defaultLogoMarker.path(percentEncoded: false)) else { return false }
+        addLogo()
+        try? Data().write(to: defaultLogoMarker, options: .atomic)
+        return true
+    }
+
+    /// ロゴの素材を直す。直した後の素材を返す（見つからなければ nil）
+    @discardableResult
+    func updateLogo(_ id: UUID, spec: LogoSpec) -> MediaItem? {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.kind == .logo }) else { return nil }
+        items[index].logo = spec
+        save()
         thumbnails.remove(id: id)
         return items[index]
     }

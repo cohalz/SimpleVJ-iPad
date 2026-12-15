@@ -46,7 +46,7 @@ final class DeckController {
     }
 
     /// 動画は VideoSource、画像は StillImageSource として開く
-    /// `transparentText` を true にすると、文字の素材を透明な背景で描く（オーバーレイ用）
+    /// `transparentText` を true にすると、文字・ロゴの素材を透明な背景で描く（オーバーレイ用）
     static func openSource(_ item: MediaItem, url: URL, maxLongSide: CGFloat, transparentText: Bool = false) async throws -> any FrameSource {
         switch item.kind {
         case .video:
@@ -56,6 +56,9 @@ final class DeckController {
         case .text:
             guard let spec = item.text else { throw TextSourceError.missingSpec }
             return try await TextSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
+        case .logo:
+            guard let spec = item.logo else { throw LogoSourceError.missingSpec }
+            return try await LogoSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
         }
     }
 

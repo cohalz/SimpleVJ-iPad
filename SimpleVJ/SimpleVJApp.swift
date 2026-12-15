@@ -21,7 +21,10 @@ struct SimpleVJApp: App {
         let services = AppServices.bootstrap()
         self.services = services
         let renderer = services.renderer
-        _library = State(initialValue: LibraryStore())
+        let library = LibraryStore()
+        // 初めて起動したときは、ロゴを最初から素材に入れておく
+        library.addDefaultLogoIfNeeded()
+        _library = State(initialValue: library)
         let decks = DeckController(renderer: renderer)
         _decks = State(initialValue: decks)
         let overlay = OverlayController(renderer: renderer)

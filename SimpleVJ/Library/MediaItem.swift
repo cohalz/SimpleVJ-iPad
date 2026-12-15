@@ -6,9 +6,11 @@ enum MediaKind: String, Codable, Sendable {
     case image
     /// 文字の素材。ファイルは持たず、設定（TextSpec）だけを一覧に保存する
     case text
+    /// ロゴの素材。形はアプリに入っていて、設定（LogoSpec）だけを一覧に保存する
+    case logo
 
     /// 実体のファイルがあるか
-    var hasFile: Bool { self != .text }
+    var hasFile: Bool { self == .video || self == .image }
 }
 
 /// ライブラリに登録した素材 1 件。動画・画像の実体のファイルはアプリのサンドボックスに置く。
@@ -22,6 +24,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     var duration: Double?
     /// 文字の素材の設定。文字以外では nil（古い一覧にはこの項目がないが、そのまま読める）
     var text: TextSpec?
+    /// ロゴの素材の設定。ロゴ以外では nil
+    var logo: LogoSpec?
 }
 
 /// ライブラリのファイルの置き場所
@@ -67,8 +71,12 @@ enum LibraryIndex {
         else { return [] }
         let fileManager = FileManager.default
         return items.filter { item in
-            // 文字の素材は設定があれば残す。動画・画像は実体のファイルがあるものだけ残す
-            guard item.kind.hasFile else { return item.text != nil }
+            // 文字・ロゴの素材は設定があれば残す。動画・画像は実体のファイルがあるものだけ残す
+            switch item.kind {
+            case .text: return item.text != nil
+            case .logo: return item.logo != nil
+            case .video, .image: break
+            }
             return fileManager.fileExists(atPath: directories.media.appending(path: item.fileName).path(percentEncoded: false))
         }
     }

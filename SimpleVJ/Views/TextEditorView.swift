@@ -117,7 +117,7 @@ private struct TextPreview: View {
 }
 
 /// 3×3 の配置の選択
-private struct PositionGrid: View {
+struct PositionGrid: View {
     @Binding var selection: TextPosition
 
     private let rows: [[TextPosition]] = [
@@ -164,7 +164,7 @@ private struct PositionGrid: View {
 }
 
 /// 文字色の選択
-private struct ColorRow: View {
+struct ColorRow: View {
     @Binding var selection: TextColor
 
     var body: some View {
@@ -194,7 +194,7 @@ private struct ColorRow: View {
     }
 }
 
-private extension View {
+extension View {
     /// 見本と項目が一度に見えるよう、iPadOS 18 以降では大きいシートで開く（17 では既定の大きさ）
     @ViewBuilder
     func largeSheetIfAvailable() -> some View {
