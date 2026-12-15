@@ -83,9 +83,12 @@ private struct DeckCard: View {
                     }
                 }
         )
-        .task(id: status.item?.id) {
+        .task(id: status.item) {
             if let item = status.item {
-                thumbnail = await library.thumbnail(for: item)
+                let image = await library.thumbnail(for: item)
+                // 待っている間に別の素材に替わっていたら、古いサムネイルは使わない
+                guard !Task.isCancelled else { return }
+                thumbnail = image
             } else {
                 thumbnail = nil
             }

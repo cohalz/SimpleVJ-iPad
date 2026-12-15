@@ -1,12 +1,14 @@
 import PhotosUI
 import SwiftUI
 
-/// 素材ライブラリの一覧。カメラロールからの追加、タップで選択中のデッキへの読み込み、
-/// 長押しメニューからの削除ができる。
+/// 素材ライブラリの一覧。カメラロールからの追加、文字の素材の追加・編集、
+/// タップで選択中のデッキへの読み込み、長押しメニューからの削除ができる。
 struct LibraryView: View {
     let store: LibraryStore
     let decks: DeckController
     @State private var pickerSelection: [PhotosPickerItem] = []
+    /// 開いている文字の編集画面
+    @State private var textEditing: TextEditing?
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
 
@@ -31,6 +33,13 @@ struct LibraryView: View {
                                             Label("デッキ \(deck.rawValue) に読み込む", systemImage: "play.rectangle")
                                         }
                                     }
+                                    if item.kind == .text {
+                                        Button {
+                                            textEditing = TextEditing(item: item)
+                                        } label: {
+                                            Label("文字を編集", systemImage: "character.cursor.ibeam")
+                                        }
+                                    }
                                     Button(role: .destructive) {
                                         // 再生中のファイルを消さないよう、先にデッキから外す
                                         decks.ejectDecks(using: item)
@@ -42,6 +51,11 @@ struct LibraryView: View {
                         }
                     }
                 }
+            }
+        }
+        .sheet(item: $textEditing) { editing in
+            TextEditorView(initial: editing.item?.text ?? TextSpec(text: "")) { spec in
+                saveText(spec, editing: editing)
             }
         }
         .onChange(of: pickerSelection) { _, selection in
@@ -77,6 +91,11 @@ struct LibraryView: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
+            Button {
+                textEditing = TextEditing(item: nil)
+            } label: {
+                Label("文字を追加", systemImage: "textformat")
+            }
             PhotosPicker(
                 selection: $pickerSelection,
                 matching: .any(of: [.videos, .images]),
@@ -89,10 +108,26 @@ struct LibraryView: View {
     }
 
     private var emptyMessage: some View {
-        Text("「カメラロールから追加」で、動画や画像を素材として取り込みます。")
+        Text("「カメラロールから追加」で動画や画像を、「文字を追加」で文字を素材にします。")
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
+
+    /// 編集画面の「保存」。新しい文字は追加し、既存のものは直してデッキにも反映する。
+    private func saveText(_ spec: TextSpec, editing: TextEditing) {
+        guard let item = editing.item else {
+            store.addText(spec)
+            return
+        }
+        guard let updated = store.updateText(item.id, spec: spec) else { return }
+        Task { await decks.reloadDecks(using: updated, url: store.url(for: updated)) }
+    }
+}
+
+/// 文字の編集画面を開く対象（新しく追加するときは item が nil）
+private struct TextEditing: Identifiable {
+    let id = UUID()
+    let item: MediaItem?
 }
 
 /// ライブラリの 1 マス
@@ -111,15 +146,26 @@ private struct LibraryCell: View {
                         .scaledToFill()
                 }
             }
-            .overlay(alignment: .bottomTrailing) {
+            // 文字の素材は右下に文字を置くことがあるので、バッジは左上に出す
+            .overlay(alignment: item.kind == .text ? .topLeading : .bottomTrailing) {
                 badge
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
-            .task(id: item.id) {
-                thumbnail = await store.thumbnail(for: item)
+            .overlay {
+                // 文字の素材は背景が黒く、一覧の背景と見分けにくいので枠を付ける
+                if item.kind == .text {
+                    RoundedRectangle(cornerRadius: 6).stroke(Color.white.opacity(0.25), lineWidth: 1)
+                }
             }
-            .accessibilityLabel(item.kind == .video ? "動画" : "画像")
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+            // 文字を直したらサムネイルも作り直すよう、素材の中身ごと見張る
+            .task(id: item) {
+                let image = await store.thumbnail(for: item)
+                // 待っている間に文字が直されていたら、古いサムネイルは使わない
+                guard !Task.isCancelled else { return }
+                thumbnail = image
+            }
+            .accessibilityLabel(accessibilityName)
     }
 
     @ViewBuilder
@@ -127,6 +173,7 @@ private struct LibraryCell: View {
         let text: String? = switch item.kind {
         case .video: item.duration.map(Self.format) ?? "動画"
         case .image: nil
+        case .text: "文字"
         }
         if let text {
             Text(text)
@@ -136,6 +183,14 @@ private struct LibraryCell: View {
                 .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
                 .foregroundStyle(.white)
                 .padding(4)
+        }
+    }
+
+    private var accessibilityName: String {
+        switch item.kind {
+        case .video: "動画"
+        case .image: "画像"
+        case .text: "文字: \(item.text?.text ?? "")"
         }
     }
 

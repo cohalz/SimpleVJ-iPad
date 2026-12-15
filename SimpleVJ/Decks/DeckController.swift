@@ -48,8 +48,13 @@ final class DeckController {
     /// 動画は VideoSource、画像は StillImageSource として開く
     static func openSource(_ item: MediaItem, url: URL, maxLongSide: CGFloat) async throws -> any FrameSource {
         switch item.kind {
-        case .video: try await VideoSource.open(url: url, maxLongSide: maxLongSide)
-        case .image: try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
+        case .video:
+            return try await VideoSource.open(url: url, maxLongSide: maxLongSide)
+        case .image:
+            return try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
+        case .text:
+            guard let spec = item.text else { throw TextSourceError.missingSpec }
+            return try await TextSource.open(spec, maxLongSide: maxLongSide)
         }
     }
 
@@ -122,6 +127,13 @@ final class DeckController {
         loadedURLs[deck] = nil
         status[deck, default: DeckStatus()].item = nil
         status[deck, default: DeckStatus()].isLoading = false
+    }
+
+    /// 直した素材（文字の素材など）を使っているデッキを、新しい内容で読み込み直す
+    func reloadDecks(using item: MediaItem, url: URL) async {
+        for deck in DeckID.allCases where status(of: deck).item?.id == item.id {
+            await load(item, url: url, into: deck)
+        }
     }
 
     /// ライブラリから消す素材を使っているデッキを空にする（再生中のファイルを消さないように）

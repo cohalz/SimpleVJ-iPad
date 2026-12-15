@@ -97,8 +97,34 @@ final class LibraryStore {
     func delete(_ item: MediaItem) {
         items.removeAll { $0.id == item.id }
         save()
-        try? FileManager.default.removeItem(at: url(for: item))
+        // 文字の素材はファイルを持たない（ファイル名が空なので、消すとメディアのフォルダーごと消えてしまう）
+        if item.kind.hasFile, !item.fileName.isEmpty {
+            try? FileManager.default.removeItem(at: url(for: item))
+        }
         thumbnails.remove(id: item.id)
+    }
+
+    // MARK: - 文字の素材
+
+    /// 文字の素材を追加する。空の文字なら追加しない。
+    @discardableResult
+    func addText(_ spec: TextSpec) -> MediaItem? {
+        guard !spec.isEmpty else { return nil }
+        let item = MediaItem(id: UUID(), kind: .text, fileName: "", addedAt: .now, text: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// 文字の素材を直す。直した後の素材を返す（見つからない・空の文字なら nil）。
+    @discardableResult
+    func updateText(_ id: UUID, spec: TextSpec) -> MediaItem? {
+        guard !spec.isEmpty, let index = items.firstIndex(where: { $0.id == id && $0.kind == .text }) else { return nil }
+        items[index].text = spec
+        save()
+        // 古いサムネイルを捨てて作り直させる
+        thumbnails.remove(id: id)
+        return items[index]
     }
 
     // MARK: - サムネイル
