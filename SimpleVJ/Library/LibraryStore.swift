@@ -207,6 +207,17 @@ final class LibraryStore {
         return items[index]
     }
 
+    // MARK: - シーンの素材
+
+    /// シーンの素材を追加する（範囲の外の値は収めてから保存する）
+    @discardableResult
+    func addScene(_ spec: SceneSpec) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .scene, fileName: "", addedAt: .now, scene: spec.normalized())
+        items.append(item)
+        save()
+        return item
+    }
+
     // MARK: - サムネイル
 
     func thumbnail(for item: MediaItem) async -> UIImage? {

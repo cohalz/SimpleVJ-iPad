@@ -19,7 +19,7 @@ struct GeneratorPerformanceTests {
         let texture = try #require(device.makeTexture(descriptor: descriptor))
 
         var times: [Double] = []
-        for i in 0..<(frames + 10) {
+        for i in 0..<(frames + 30) {
             let time = Double(i) / 60
             var frameState = state
             frameState.currentBeat = time * 2 // 120 BPM
@@ -30,10 +30,17 @@ struct GeneratorPerformanceTests {
             _ = try context.startTask(toRender: image, from: CGRect(origin: .zero, size: size), to: destination, at: .zero)
             buffer.commit()
             buffer.waitUntilCompleted()
-            // 最初の 10 フレームはシェーダーの準備で遅いので数えない
-            if i >= 10 { times.append((CFAbsoluteTimeGetCurrent() - start) * 1000) }
+            // 最初の 30 フレームはシェーダーの準備で遅いので数えない
+            if i >= 30 { times.append((CFAbsoluteTimeGetCurrent() - start) * 1000) }
         }
         return (times.reduce(0, +) / Double(times.count), times.max() ?? 0)
+    }
+
+    /// 極端に遅くないか。シミュレーターの GPU は実機と違うので、実機でだけ確かめる
+    private func expectFast(_ result: (average: Double, worst: Double)) {
+        #if !targetEnvironment(simulator)
+        #expect(result.worst < 100)
+        #endif
     }
 
     private func source(_ pattern: GeneratorPattern, resolution: ProcessingResolution, transparent: Bool = false) -> GeneratorSource {
@@ -47,7 +54,20 @@ struct GeneratorPerformanceTests {
         state.deckA = source(pattern, resolution: .hd720)
         let result = try measure(state, frames: 60)
         print(String(format: "[計測] 720p %@: 平均 %.2f ms / 最大 %.2f ms", pattern.displayName, result.average, result.worst))
-        #expect(result.worst < 100)
+        expectFast(result)
+    }
+
+    @Test("いちばん重いシーン（4 層・図形 40 個・光を足す重ね方）", arguments: ProcessingResolution.allCases)
+    func heaviestScene(resolution: ProcessingResolution) throws {
+        let layer = SceneLayer(shape: .star, arrangement: .scatter, count: 10, size: 0.3, color: .rainbow, opacity: 0.9, additive: true,
+                               rotation: 0.5, flow: .up, flowSpeed: 0.4, breathe: 0.5, beatBounce: true, beatFlash: true)
+        let spec = SceneSpec(name: "重い", background: .gradient, backgroundColor: .black, backgroundColor2: .pink, layers: Array(repeating: layer, count: 4))
+        var state = PipelineState()
+        state.resolution = resolution
+        state.deckA = SceneSource.open(spec, maxLongSide: resolution.size.width)
+        let result = try measure(state)
+        print(String(format: "[計測] %@ シーン 40 個: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
+        expectFast(result)
     }
 
     @Test("いちばん重い組み合わせ（A・B を半分ずつ混ぜ、オーバーレイにも重ねる）", arguments: ProcessingResolution.allCases)
@@ -60,6 +80,6 @@ struct GeneratorPerformanceTests {
         state.overlay = source(.laser, resolution: resolution, transparent: true)
         let result = try measure(state)
         print(String(format: "[計測] %@ スターフィールド＋トンネル＋レーザー: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
-        #expect(result.worst < 100)
+        expectFast(result)
     }
 }

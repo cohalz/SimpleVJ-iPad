@@ -62,6 +62,10 @@ final class DeckController {
         case .generator:
             guard let spec = item.generator else { throw GeneratorSourceError.missingSpec }
             return GeneratorSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
+        case .scene:
+            // 背景が「なし」のシーンは、デッキでもオーバーレイでも図形の外が透明になる
+            guard let spec = item.scene else { throw SceneSourceError.missingSpec }
+            return SceneSource.open(spec, maxLongSide: maxLongSide)
         }
     }
 

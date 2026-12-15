@@ -112,8 +112,8 @@ struct LibraryView: View {
         })
         .modifier(ImagePlaygroundAvailability(isSupported: $supportsImagePlayground))
         .sheet(isPresented: $showsAIGenerator) {
-            AIGeneratorView(designer: GeneratorDesigners.make()) { spec in
-                store.addGenerator(spec)
+            AISceneView(designer: SceneDesigners.make()) { spec in
+                store.addScene(spec)
             }
         }
         .onChange(of: pickerSelection) { _, selection in
@@ -290,6 +290,7 @@ private struct LibraryCell: View {
         case .text: "文字"
         case .logo: "ロゴ"
         case .generator: item.generator?.pattern.displayName ?? "生成"
+        case .scene: item.scene?.name ?? "シーン"
         }
         if let text {
             Text(text)
@@ -309,6 +310,7 @@ private struct LibraryCell: View {
         case .text: "文字: \(item.text?.text ?? "")"
         case .logo: "ロゴ"
         case .generator: "生成: \(item.generator?.pattern.displayName ?? "")"
+        case .scene: "シーン: \(item.scene?.name ?? "")"
         }
     }
 
