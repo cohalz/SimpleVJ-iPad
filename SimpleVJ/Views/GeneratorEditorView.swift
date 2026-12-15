@@ -62,7 +62,7 @@ struct GeneratorEditorView: View {
 }
 
 /// 動いている見本。画面の更新に合わせて、小さい解像度で描き直す
-private struct GeneratorPreview: View {
+struct GeneratorPreview: View {
     let spec: GeneratorSpec
     @State private var start = Date()
 

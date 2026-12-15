@@ -92,6 +92,16 @@ final class LibraryStore {
         return item
     }
 
+    /// ほかのアプリや画面が作った画像（一時ファイル）を、ライブラリの画像の素材として取り込む。
+    /// 元のファイルは作った側が消すことがあるので、すぐに手元へ写してから取り込む
+    @discardableResult
+    func importImage(copyingFrom source: URL) async throws -> MediaItem {
+        let ext = source.pathExtension.isEmpty ? "png" : source.pathExtension
+        let staged = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).\(ext)")
+        try FileManager.default.copyItem(at: source, to: staged)
+        return try await add(fileAt: staged, kind: .image)
+    }
+
     // MARK: - 削除
 
     func delete(_ item: MediaItem) {

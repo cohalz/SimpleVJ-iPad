@@ -118,7 +118,7 @@ struct GeneratorSpec: Codable, Hashable, Sendable {
 /// ジェネレーターの絵を描く。時刻と拍だけで絵が決まるので、つなぎ目がなく、フレームを飛ばしてもずれない
 enum GeneratorRenderer {
     /// サムネイルや編集画面の見本を CGImage にするための描画先
-    nonisolated(unsafe) static let context = CIContext(options: [.cacheIntermediates: false])
+    static let context = CIContext(options: [.cacheIntermediates: false])
 
     /// `transparent` を true にすると、背景が黒い図柄の黒い部分を透明にする（オーバーレイ用）。
     /// 戻り値の extent は (0, 0, size)

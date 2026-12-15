@@ -14,6 +14,12 @@ struct LibraryView: View {
     @State private var logoEditing: MediaItem?
     /// 開いているジェネレーターの設定画面
     @State private var generatorEditing: MediaItem?
+    /// Apple の画像生成画面を開いているか
+    @State private var showsImagePlayground = false
+    /// この iPad で画像生成が使えるか
+    @State private var supportsImagePlayground = false
+    /// 言葉で動画を作る画面を開いているか
+    @State private var showsAIGenerator = false
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
 
@@ -95,6 +101,21 @@ struct LibraryView: View {
                 }
             }
         }
+        .modifier(ImagePlaygroundPresenter(isPresented: $showsImagePlayground) { url in
+            Task {
+                do {
+                    try await store.importImage(copyingFrom: url)
+                } catch {
+                    store.errorMessage = "作った画像を取り込めませんでした: \(error.localizedDescription)"
+                }
+            }
+        })
+        .modifier(ImagePlaygroundAvailability(isSupported: $supportsImagePlayground))
+        .sheet(isPresented: $showsAIGenerator) {
+            AIGeneratorView(designer: GeneratorDesigners.make()) { spec in
+                store.addGenerator(spec)
+            }
+        }
         .onChange(of: pickerSelection) { _, selection in
             guard !selection.isEmpty else { return }
             pickerSelection = []
@@ -127,6 +148,21 @@ struct LibraryView: View {
                 Text("取り込み中（残り \(store.importingCount) 件）")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            Menu {
+                Button {
+                    showsImagePlayground = true
+                } label: {
+                    Label(supportsImagePlayground ? "画像を作る" : "画像を作る（この iPad では使えません）", systemImage: "photo.badge.plus")
+                }
+                .disabled(!supportsImagePlayground)
+                Button {
+                    showsAIGenerator = true
+                } label: {
+                    Label("言葉で動画を作る", systemImage: "text.bubble")
+                }
+            } label: {
+                Label("AI で作る", systemImage: "sparkles")
             }
             Menu {
                 ForEach(GeneratorPattern.allCases) { pattern in
