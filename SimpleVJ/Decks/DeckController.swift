@@ -40,13 +40,14 @@ final class DeckController {
     typealias SourceOpener = @MainActor (MediaItem, URL, CGFloat) async throws -> any FrameSource
     @ObservationIgnored private let openSource: SourceOpener
 
-    init(renderer: Renderer?, openSource: @escaping SourceOpener = DeckController.openSource) {
+    init(renderer: Renderer?, openSource: @escaping SourceOpener = { try await DeckController.openSource($0, url: $1, maxLongSide: $2) }) {
         self.renderer = renderer
         self.openSource = openSource
     }
 
     /// 動画は VideoSource、画像は StillImageSource として開く
-    static func openSource(_ item: MediaItem, url: URL, maxLongSide: CGFloat) async throws -> any FrameSource {
+    /// `transparentText` を true にすると、文字の素材を透明な背景で描く（オーバーレイ用）
+    static func openSource(_ item: MediaItem, url: URL, maxLongSide: CGFloat, transparentText: Bool = false) async throws -> any FrameSource {
         switch item.kind {
         case .video:
             return try await VideoSource.open(url: url, maxLongSide: maxLongSide)
@@ -54,7 +55,7 @@ final class DeckController {
             return try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
         case .text:
             guard let spec = item.text else { throw TextSourceError.missingSpec }
-            return try await TextSource.open(spec, maxLongSide: maxLongSide)
+            return try await TextSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
         }
     }
 

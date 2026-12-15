@@ -6,6 +6,7 @@ import SwiftUI
 struct LibraryView: View {
     let store: LibraryStore
     let decks: DeckController
+    let overlay: OverlayController
     @State private var pickerSelection: [PhotosPickerItem] = []
     /// 開いている文字の編集画面
     @State private var textEditing: TextEditing?
@@ -33,6 +34,11 @@ struct LibraryView: View {
                                             Label("デッキ \(deck.rawValue) に読み込む", systemImage: "play.rectangle")
                                         }
                                     }
+                                    Button {
+                                        Task { await overlay.load(item, url: store.url(for: item)) }
+                                    } label: {
+                                        Label("オーバーレイに読み込む", systemImage: "square.2.layers.3d.top.filled")
+                                    }
                                     if item.kind == .text {
                                         Button {
                                             textEditing = TextEditing(item: item)
@@ -43,6 +49,7 @@ struct LibraryView: View {
                                     Button(role: .destructive) {
                                         // 再生中のファイルを消さないよう、先にデッキから外す
                                         decks.ejectDecks(using: item)
+                                        overlay.ejectIfUsing(item)
                                         store.delete(item)
                                     } label: {
                                         Label("ライブラリから削除", systemImage: "trash")
@@ -120,7 +127,11 @@ struct LibraryView: View {
             return
         }
         guard let updated = store.updateText(item.id, spec: spec) else { return }
-        Task { await decks.reloadDecks(using: updated, url: store.url(for: updated)) }
+        let url = store.url(for: updated)
+        Task {
+            await decks.reloadDecks(using: updated, url: url)
+            await overlay.reload(using: updated, url: url)
+        }
     }
 }
 

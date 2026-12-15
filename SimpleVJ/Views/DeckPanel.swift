@@ -1,16 +1,34 @@
 import SwiftUI
 
-/// デッキ A/B の操作パネル。タップでデッキを選び（ライブラリのタップで読み込む先になる）、
-/// 取り出しボタン・上スワイプで空にし、スライダーで再生速度を変える。
+/// デッキ A/B とオーバーレイの操作パネル。
+/// デッキはタップで選び（ライブラリのタップで読み込む先になる）、取り出しボタン・上スワイプで空にし、
+/// スライダーで再生速度を変える。オーバーレイは表示 / 非表示・不透明度・取り出しを操作する。
 struct DeckPanel: View {
     let decks: DeckController
+    let overlay: OverlayController
     let library: LibraryStore
 
     var body: some View {
-        HStack(spacing: 12) {
-            ForEach(DeckID.allCases) { deck in
-                DeckCard(deck: deck, decks: decks, library: library)
+        VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                ForEach(DeckID.allCases) { deck in
+                    DeckCard(deck: deck, decks: decks, library: library)
+                }
             }
+            // デッキの横に並べると狭くなるので、オーバーレイは 1 行で下に置く
+            OverlayCard(overlay: overlay, library: library)
+        }
+        .alert(
+            "エラー",
+            isPresented: Binding(
+                get: { overlay.errorMessage != nil },
+                set: { if !$0 { overlay.errorMessage = nil } }
+            ),
+            presenting: overlay.errorMessage
+        ) { _ in
+            Button("OK") {}
+        } message: { message in
+            Text(message)
         }
         .alert(
             "エラー",
@@ -23,6 +41,75 @@ struct DeckPanel: View {
             Button("OK") {}
         } message: { message in
             Text(message)
+        }
+    }
+}
+
+/// オーバーレイの操作。中身は、ライブラリの長押しメニュー「オーバーレイに読み込む」で入れる。
+private struct OverlayCard: View {
+    @Bindable var overlay: OverlayController
+    let library: LibraryStore
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Color.black
+                    .aspectRatio(16 / 9, contentMode: .fit)
+                    .frame(width: 56)
+                    .overlay {
+                        if overlay.isLoading {
+                            ProgressView()
+                        } else if let thumbnail {
+                            Image(uiImage: thumbnail)
+                                .resizable()
+                                .scaledToFill()
+                        } else {
+                            Text("空")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .opacity(overlay.isVisible ? 1 : 0.4)
+                Text("オーバーレイ")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .fixedSize()
+                Button {
+                    overlay.isVisible.toggle()
+                } label: {
+                    Image(systemName: overlay.isVisible ? "eye.fill" : "eye.slash")
+                }
+                .accessibilityLabel(overlay.isVisible ? "オーバーレイを隠す" : "オーバーレイを表示する")
+            }
+            HStack(spacing: 6) {
+                Image(systemName: "circle.lefthalf.filled")
+                    .foregroundStyle(.secondary)
+                Slider(value: $overlay.opacity, in: 0...1)
+                    .accessibilityLabel("オーバーレイの不透明度")
+                Text("\(Int((overlay.opacity * 100).rounded()))%")
+                    .font(.caption.monospacedDigit())
+                    .frame(width: 40, alignment: .trailing)
+            }
+            Button {
+                overlay.eject()
+            } label: {
+                Image(systemName: "eject.fill")
+            }
+            .disabled(overlay.item == nil && !overlay.isLoading)
+            .accessibilityLabel("オーバーレイを空にする")
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .task(id: overlay.item) {
+            if let item = overlay.item {
+                let image = await library.thumbnail(for: item)
+                guard !Task.isCancelled else { return }
+                thumbnail = image
+            } else {
+                thumbnail = nil
+            }
         }
     }
 }

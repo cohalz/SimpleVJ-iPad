@@ -6,9 +6,25 @@ protocol FrameSource: Sendable {
     func frame(at time: TimeInterval) -> CIImage?
 }
 
+/// エフェクトをかけるときの情報（拍に合わせて動くエフェクトが使う）
+struct EffectContext: Sendable {
+    /// いまの拍の位置（1 拍目の頭からの拍数）。BPM の時計がないときは nil
+    var beat: Double?
+
+    static let none = EffectContext(beat: nil)
+}
+
 /// エフェクト 1 段分。チェーンの中で前の段の出力を受け取って加工する。
 protocol ImageEffect: Sendable {
     func apply(to image: CIImage) -> CIImage
+    /// 拍などの情報を使うエフェクトはこちらを実装する
+    func apply(to image: CIImage, context: EffectContext) -> CIImage
+}
+
+extension ImageEffect {
+    func apply(to image: CIImage, context: EffectContext) -> CIImage {
+        apply(to: image)
+    }
 }
 
 /// 1 フレームを描くのに必要な状態。UI が書き換え、レンダースレッドが毎フレーム写しを取って使う。
@@ -24,6 +40,17 @@ struct PipelineState: Sendable {
     var crossfade: Double = 0
     /// BPM に合わせた自動切り替え。あるときは crossfade の代わりに、フレームの時刻から求めた値を使う。
     var autoSwitch: AutoSwitchPlan?
+    /// BPM の時計（拍に合わせて動くエフェクトが使う）
+    var beatClock: BeatClock?
+    /// このフレームの拍の位置。レンダースレッドがフレームごとに beatClock から求めて入れる
+    var currentBeat: Double?
+
+    /// オーバーレイ（A/B を混ぜた映像の上に重ねる 1 枚）
+    var overlay: (any FrameSource)?
+    var overlayEffects: [any ImageEffect] = []
+    var overlayVisible = true
+    /// オーバーレイの不透明度（0〜1）
+    var overlayOpacity: Double = 1
 
     /// `hostTime`（CACurrentMediaTime）に描くときのクロスフェーダーの値
     func effectiveCrossfade(at hostTime: TimeInterval) -> Double {

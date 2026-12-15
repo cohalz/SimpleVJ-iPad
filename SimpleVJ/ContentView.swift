@@ -5,6 +5,7 @@ struct ContentView: View {
     let renderer: Renderer?
     let library: LibraryStore
     let decks: DeckController
+    let overlay: OverlayController
     let mix: MixController
     let effects: EffectsController
     let externalDisplay: ExternalDisplayController
@@ -20,9 +21,9 @@ struct ContentView: View {
                 preview
                     // iPadOS 26 以降はウィンドウの縦横比が自由に変わるので、プレビューは高さの 40% までにする
                     .frame(maxHeight: geometry.size.height * 0.4)
-                DeckPanel(decks: decks, library: library)
+                DeckPanel(decks: decks, overlay: overlay, library: library)
                 EffectPanel(effects: effects)
-                LibraryView(store: library, decks: decks)
+                LibraryView(store: library, decks: decks, overlay: overlay)
                 TempoBar(tempo: tempo)
                 MixBar(mix: mix, tempo: tempo)
             }
@@ -107,6 +108,7 @@ struct ContentView: View {
         renderer: renderer,
         library: LibraryStore(),
         decks: DeckController(renderer: renderer),
+        overlay: OverlayController(renderer: renderer),
         mix: MixController(renderer: renderer),
         effects: EffectsController(renderer: renderer),
         externalDisplay: ExternalDisplayController(renderer: renderer),

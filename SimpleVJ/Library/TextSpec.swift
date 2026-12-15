@@ -140,15 +140,18 @@ enum TextRenderer {
     /// 画面の端から文字までの余白（画面の短い辺に対する割合）
     static let marginRatio: CGFloat = 0.05
 
-    static func cgImage(_ spec: TextSpec, size: CGSize) -> CGImage? {
+    /// `transparent` を true にすると背景を透明にする（オーバーレイで映像に重ねるとき）
+    static func cgImage(_ spec: TextSpec, size: CGSize, transparent: Bool = false) -> CGImage? {
         guard size.width >= 1, size.height >= 1 else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        format.opaque = true
+        format.opaque = !transparent
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { context in
-            UIColor.black.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
+            if !transparent {
+                UIColor.black.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+            }
             guard !spec.isEmpty else { return }
             let layout = layout(spec, in: size)
             layout.text.draw(with: layout.frame, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
@@ -156,8 +159,8 @@ enum TextRenderer {
         return image.cgImage
     }
 
-    static func ciImage(_ spec: TextSpec, size: CGSize) -> CIImage? {
-        cgImage(spec, size: size).map { CIImage(cgImage: $0) }
+    static func ciImage(_ spec: TextSpec, size: CGSize, transparent: Bool = false) -> CIImage? {
+        cgImage(spec, size: size, transparent: transparent).map { CIImage(cgImage: $0) }
     }
 
     /// 文字を置く枠と、大きさを決めた文字列。はみ出すときは入るまで縮める。
@@ -218,11 +221,11 @@ enum TextRenderer {
 struct TextSource: FrameSource {
     let image: CIImage
 
-    static func open(_ spec: TextSpec, maxLongSide: CGFloat) async throws -> TextSource {
+    static func open(_ spec: TextSpec, maxLongSide: CGFloat, transparent: Bool = false) async throws -> TextSource {
         // 処理解像度の 16:9 の大きさで描く
         let size = CGSize(width: maxLongSide.rounded(), height: (maxLongSide * 9 / 16).rounded())
         return try await Task.detached(priority: .userInitiated) {
-            guard let image = TextRenderer.ciImage(spec, size: size) else { throw TextSourceError.renderFailed }
+            guard let image = TextRenderer.ciImage(spec, size: size, transparent: transparent) else { throw TextSourceError.renderFailed }
             return TextSource(image: image)
         }.value
     }

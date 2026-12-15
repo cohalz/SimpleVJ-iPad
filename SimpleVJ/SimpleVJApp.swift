@@ -11,6 +11,7 @@ struct SimpleVJApp: App {
     private let services: AppServices
     @State private var library: LibraryStore
     @State private var decks: DeckController
+    @State private var overlay: OverlayController
     @State private var mix: MixController
     @State private var effects: EffectsController
     @State private var settings: SettingsController
@@ -23,6 +24,8 @@ struct SimpleVJApp: App {
         _library = State(initialValue: LibraryStore())
         let decks = DeckController(renderer: renderer)
         _decks = State(initialValue: decks)
+        let overlay = OverlayController(renderer: renderer)
+        _overlay = State(initialValue: overlay)
         let mix = MixController(renderer: renderer)
         _mix = State(initialValue: mix)
         let tempo = TempoController(renderer: renderer, mix: mix)
@@ -31,7 +34,7 @@ struct SimpleVJApp: App {
         _tempo = State(initialValue: tempo)
         _effects = State(initialValue: EffectsController(renderer: renderer))
         // 保存した設定（処理解像度・フレームレート・素材音声）を Renderer とデッキにかける
-        _settings = State(initialValue: SettingsController(renderer: renderer, decks: decks))
+        _settings = State(initialValue: SettingsController(renderer: renderer, decks: decks, overlay: overlay))
     }
 
     var body: some Scene {
@@ -40,6 +43,7 @@ struct SimpleVJApp: App {
                 renderer: services.renderer,
                 library: library,
                 decks: decks,
+                overlay: overlay,
                 mix: mix,
                 effects: effects,
                 externalDisplay: services.externalDisplay,
@@ -52,8 +56,10 @@ struct SimpleVJApp: App {
             if phase == .active {
                 services.renderer?.start()
                 decks.resumeAll()
+                overlay.resumeAll()
             } else {
                 decks.pauseAll()
+                overlay.pauseAll()
                 services.renderer?.pause()
             }
         }

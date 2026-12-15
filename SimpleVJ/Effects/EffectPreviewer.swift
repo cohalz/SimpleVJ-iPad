@@ -14,6 +14,7 @@ enum EffectCatalog {
         Category(name: "色", kinds: [.colorControls, .hueRotate, .invert, .monochrome, .twoTone]),
         Category(name: "ぼかし", kinds: [.blur, .zoomBlur]),
         Category(name: "形", kinds: [.pixellate, .kaleidoscope, .mirror]),
+        Category(name: "拍", kinds: [.bpmBump, .bpmStrobe]),
     ]
 }
 
@@ -39,14 +40,26 @@ enum EffectPreviewer {
             preview.deckB = state.deckB
             preview.crossfade = 1
             hasSource = state.deckB?.frame(at: hostTime) != nil
+        case .overlay:
+            // オーバーレイは透明な部分を残したまま返す（黒に重ねるのはエフェクトをかけたあと。
+            // 先に黒へ重ねると、反転などで背景まで変わって本番と見た目が違ってしまう）
+            guard let frame = state.overlay?.frame(at: hostTime) else {
+                return colorBars(size: preview.resolution.size)
+            }
+            return ImageFitting.fitted(frame, into: preview.resolution.size, mode: .fill, background: nil)
         case .master:
-            // マスターに足すエフェクトは、デッキのエフェクトをかけて混ぜたあとにかかる
+            // マスターに足すエフェクトは、デッキのエフェクトをかけて混ぜ、オーバーレイを重ねたあとにかかる
             preview.deckA = state.deckA
             preview.deckB = state.deckB
             preview.deckAEffects = state.deckAEffects
             preview.deckBEffects = state.deckBEffects
             preview.crossfade = state.effectiveCrossfade(at: hostTime)
+            preview.overlay = state.overlay
+            preview.overlayEffects = state.overlayEffects
+            preview.overlayVisible = state.overlayVisible
+            preview.overlayOpacity = state.overlayOpacity
             hasSource = state.deckA?.frame(at: hostTime) != nil || state.deckB?.frame(at: hostTime) != nil
+                || state.overlay?.frame(at: hostTime) != nil
         }
         guard hasSource else { return colorBars(size: preview.resolution.size) }
         return Compositor.compose(preview, time: 0)
@@ -59,8 +72,13 @@ enum EffectPreviewer {
         guard !extent.isInfinite, extent.width > 0, extent.height > 0 else { return result }
         // エフェクトは本番と同じ 720p でかけてから縮める（ぼかしの半径などの見た目を本番に合わせる）
         let scale = min(thumbnailSize.width / extent.width, thumbnailSize.height / extent.height)
+        let black = CIImage(color: .black).cropped(to: extent)
         for kind in kinds {
-            let applied = kind.apply(to: base, parameters: kind.defaultParameters)
+            // 拍に合わせて動くエフェクトは、拍の頭すぐ（いちばん効いている瞬間）の見た目にする。
+            // オーバーレイの透明な部分は、エフェクトをかけたあとで黒に重ねる（本番で下の映像が透けるのと同じ順番）
+            let applied = kind.apply(to: base, parameters: kind.defaultParameters, context: EffectContext(beat: 0.05))
+                .cropped(to: extent)
+                .composited(over: black)
             let small = applied
                 .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
                 .transformed(by: CGAffineTransform(scaleX: scale, y: scale))

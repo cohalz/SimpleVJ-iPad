@@ -156,6 +156,8 @@ final class Renderer: NSObject, @unchecked Sendable {
         var snapshot = currentState
         // BPM の自動切り替え中は、このフレームの時刻からクロスフェーダーの値を求める
         snapshot.crossfade = snapshot.effectiveCrossfade(at: hostTime)
+        // 拍に合わせて動くエフェクトのために、このフレームの拍の位置を入れる
+        snapshot.currentBeat = snapshot.beatClock?.beatPosition(at: hostTime)
         let size = snapshot.resolution.size
         guard let texture = outputTexture(size: size),
               let commandBuffer = commandQueue.makeCommandBuffer()

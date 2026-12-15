@@ -123,6 +123,11 @@ final class TempoController {
 
     private func push() {
         let plan = plan
-        renderer?.updateState { $0.autoSwitch = plan }
+        let clock = clock
+        renderer?.updateState { state in
+            state.autoSwitch = plan
+            // 拍に合わせて動くエフェクトは、自動切り替えが Stop でも拍を使う
+            state.beatClock = clock
+        }
     }
 }

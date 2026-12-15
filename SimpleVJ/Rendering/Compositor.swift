@@ -1,19 +1,24 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// デッキ A/B → デッキごとのエフェクト → ミックス → マスターエフェクト → 明るさ、の順に
-/// 1 フレーム分の CIImage を組み立てる。実際の描画（GPU の処理）は Renderer が行う。
+/// デッキ A/B → デッキごとのエフェクト → ミックス → オーバーレイ（とそのエフェクト）を重ねる
+/// → マスターエフェクト → 明るさ、の順に 1 フレーム分の CIImage を組み立てる。
+/// 実際の描画（GPU の処理）は Renderer が行う。
 enum Compositor {
     /// 戻り値の extent は必ず処理解像度の枠 (0, 0, width, height) になる。
     static func compose(_ state: PipelineState, time: TimeInterval) -> CIImage {
         let canvas = state.resolution.canvas
         let black = CIImage(color: .black).cropped(to: canvas)
+        let context = EffectContext(beat: state.currentBeat)
 
-        let a = deckImage(state.deckA, effects: state.deckAEffects, canvas: canvas, time: time) ?? black
-        let b = deckImage(state.deckB, effects: state.deckBEffects, canvas: canvas, time: time) ?? black
+        let a = deckImage(state.deckA, effects: state.deckAEffects, canvas: canvas, time: time, context: context) ?? black
+        let b = deckImage(state.deckB, effects: state.deckBEffects, canvas: canvas, time: time, context: context) ?? black
 
         var output = mix(a, b, crossfade: state.crossfade)
-        output = applyEffects(state.masterEffects, to: output, canvas: canvas)
+        if let overlay = overlayImage(state, canvas: canvas, time: time, context: context) {
+            output = overlay.composited(over: output)
+        }
+        output = applyEffects(state.masterEffects, to: output, canvas: canvas, context: context)
         output = applyBrightness(state.masterBrightness, to: output)
         return output.cropped(to: canvas).composited(over: black)
     }
@@ -23,17 +28,42 @@ enum Compositor {
         _ source: (any FrameSource)?,
         effects: [any ImageEffect],
         canvas: CGRect,
-        time: TimeInterval
+        time: TimeInterval,
+        context: EffectContext
     ) -> CIImage? {
         guard let frame = source?.frame(at: time) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill)
-        return applyEffects(effects, to: fitted, canvas: canvas)
+        return applyEffects(effects, to: fitted, canvas: canvas, context: context)
+    }
+
+    /// オーバーレイを処理解像度に収め（透明な部分は透明のまま）、エフェクトと不透明度をかける。
+    /// 非表示・空・不透明度 0 のときは nil。
+    private static func overlayImage(
+        _ state: PipelineState,
+        canvas: CGRect,
+        time: TimeInterval,
+        context: EffectContext
+    ) -> CIImage? {
+        let opacity = min(max(state.overlayOpacity, 0), 1)
+        guard state.overlayVisible, opacity > 0, let frame = state.overlay?.frame(at: time) else { return nil }
+        let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill, background: nil)
+        let effected = applyEffects(state.overlayEffects, to: fitted, canvas: canvas, context: context)
+        guard opacity < 1 else { return effected }
+        let filter = CIFilter.colorMatrix()
+        filter.inputImage = effected
+        filter.aVector = CIVector(x: 0, y: 0, z: 0, w: CGFloat(opacity))
+        return filter.outputImage?.cropped(to: canvas) ?? effected
     }
 
     /// エフェクトを順にかける。ぼかしなどで枠の外に広がった分は切り落とす。
-    private static func applyEffects(_ effects: [any ImageEffect], to image: CIImage, canvas: CGRect) -> CIImage {
+    private static func applyEffects(
+        _ effects: [any ImageEffect],
+        to image: CIImage,
+        canvas: CGRect,
+        context: EffectContext
+    ) -> CIImage {
         effects
-            .reduce(image) { partial, effect in effect.apply(to: partial) }
+            .reduce(image) { partial, effect in effect.apply(to: partial, context: context) }
             .cropped(to: canvas)
     }
 

@@ -70,12 +70,17 @@ struct ConfiguredEffect: ImageEffect {
     func apply(to image: CIImage) -> CIImage {
         kind.apply(to: image, parameters: parameters)
     }
+
+    func apply(to image: CIImage, context: EffectContext) -> CIImage {
+        kind.apply(to: image, parameters: parameters, context: context)
+    }
 }
 
 /// エフェクトをかける対象
 enum EffectTarget: String, CaseIterable, Identifiable, Sendable {
     case deckA
     case deckB
+    case overlay
     case master
 
     var id: String { rawValue }
@@ -84,6 +89,7 @@ enum EffectTarget: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .deckA: "デッキ A"
         case .deckB: "デッキ B"
+        case .overlay: "オーバーレイ"
         case .master: "マスター"
         }
     }
@@ -160,6 +166,7 @@ final class EffectsController {
             switch target {
             case .deckA: state.deckAEffects = effects
             case .deckB: state.deckBEffects = effects
+            case .overlay: state.overlayEffects = effects
             case .master: state.masterEffects = effects
             }
         }

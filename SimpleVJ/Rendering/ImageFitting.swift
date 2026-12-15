@@ -20,16 +20,20 @@ enum ScaleMode: String, CaseIterable, Identifiable, Sendable {
 /// 画像を原点 (0, 0) から始まる枠に収める。
 enum ImageFitting {
     /// 画像を `size` の枠に収める。戻り値の extent は必ず (0, 0, size) になる。
-    static func fitted(_ image: CIImage, into size: CGSize, mode: ScaleMode) -> CIImage {
+    /// `background` を nil にすると余白や透明な部分を透明のまま残す（オーバーレイ用）。
+    static func fitted(_ image: CIImage, into size: CGSize, mode: ScaleMode, background: CIColor? = .black) -> CIImage {
         let canvas = CGRect(origin: .zero, size: size)
-        let black = CIImage(color: .black).cropped(to: canvas)
+        let backdrop = background.map { CIImage(color: $0).cropped(to: canvas) }
+        func finish(_ result: CIImage) -> CIImage {
+            backdrop.map { result.composited(over: $0) } ?? result
+        }
         let extent = image.extent
 
         // 生成フィルターなど extent が無限の画像は、拡大・縮小せずに切り抜くだけにする
         guard !extent.isInfinite, extent.width > 0, extent.height > 0,
               size.width > 0, size.height > 0
         else {
-            return image.cropped(to: canvas).composited(over: black)
+            return finish(image.cropped(to: canvas))
         }
 
         let scaleX = size.width / extent.width
@@ -49,9 +53,8 @@ enum ImageFitting {
                 y: (size.height - scaledHeight) / 2
             ))
 
-        return image
+        return finish(image
             .transformed(by: transform)
-            .cropped(to: canvas)
-            .composited(over: black)
+            .cropped(to: canvas))
     }
 }

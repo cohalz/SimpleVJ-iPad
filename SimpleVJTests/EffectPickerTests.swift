@@ -90,6 +90,30 @@ struct EffectPreviewerTests {
     }
 }
 
+struct OverlayPreviewTests {
+    /// 真ん中に白い四角があり、まわりが透明な素材
+    private struct SquareOverlay: FrameSource {
+        func frame(at time: TimeInterval) -> CIImage? {
+            CIImage(color: CIColor(red: 1, green: 1, blue: 1))
+                .cropped(to: CGRect(x: 540, y: 260, width: 200, height: 200))
+                .composited(over: CIImage.clear.cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)))
+        }
+    }
+
+    @Test("オーバーレイのサムネイルは、透明な部分を残したままエフェクトをかけてから黒に重ねる")
+    func overlayInvertKeepsBlackBackground() throws {
+        var state = PipelineState()
+        state.overlay = SquareOverlay()
+        let base = EffectPreviewer.baseImage(from: state, target: .overlay, hostTime: 0)
+        #expect(pixel(base, x: 5, y: 5)[3] == 0, "元のコマは透明なまま")
+
+        let invert = try #require(EffectPreviewer.thumbnails(base: base, kinds: [.invert])[.invert])
+        let ci = CIImage(cgImage: invert)
+        #expect(isClose(pixel(ci, x: 160, y: 90), (0, 0, 0)), "白い四角は反転して黒")
+        #expect(isClose(pixel(ci, x: 5, y: 5), (0, 0, 0)), "まわりは白くならず黒のまま")
+    }
+}
+
 @MainActor
 struct EffectPickerFlowTests {
     @Test("サムネイルの元の状態は、Renderer のいまの状態")

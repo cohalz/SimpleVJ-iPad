@@ -14,8 +14,15 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case pixellate
     case kaleidoscope
     case mirror
+    case bpmBump
+    case bpmStrobe
 
     var id: String { rawValue }
+
+    /// 拍に合わせて動くエフェクトか
+    var isBeatSynced: Bool {
+        self == .bpmBump || self == .bpmStrobe
+    }
 
     var displayName: String {
         switch self {
@@ -29,6 +36,8 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .pixellate: "ピクセレート"
         case .kaleidoscope: "万華鏡"
         case .mirror: "ミラー"
+        case .bpmBump: "BPM バンプ"
+        case .bpmStrobe: "BPM ストロボ"
         }
     }
 
@@ -44,6 +53,8 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .zoomBlur: ["中心 X", "中心 Y", "強さ"]
         case .pixellate: ["粗さ"]
         case .kaleidoscope: ["中心 X", "中心 Y", "分割数"]
+        case .bpmBump: ["量", "戻る速さ"]
+        case .bpmStrobe: ["何拍ごとか（1 / 2 / 4）"]
         }
     }
 
@@ -59,11 +70,13 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .pixellate: EffectParameters(x: 0.2, y: 0.5, z: 0.5)
         case .kaleidoscope: EffectParameters(x: 0.5, y: 0.5, z: 0.4)
         case .invert, .mirror: EffectParameters(x: 0.5, y: 0.5, z: 0.5)
+        case .bpmBump: EffectParameters(x: 0.5, y: 0.5, z: 0.5)
+        case .bpmStrobe: EffectParameters(x: 0, y: 0.5, z: 0.5)
         }
     }
 
     /// エフェクトをかける。戻り値は `image.extent` と同じ範囲に切り抜いてある。
-    func apply(to image: CIImage, parameters p: EffectParameters) -> CIImage {
+    func apply(to image: CIImage, parameters p: EffectParameters, context: EffectContext = .none) -> CIImage {
         let extent = image.extent
         guard !extent.isInfinite, !extent.isEmpty else { return image }
         let output: CIImage? = switch self {
@@ -77,6 +90,8 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .pixellate: pixellate(image, p)
         case .kaleidoscope: kaleidoscope(image, p)
         case .mirror: mirror(image)
+        case .bpmBump: bpmBump(image, p, beat: context.beat)
+        case .bpmStrobe: bpmStrobe(image, p, beat: context.beat)
         }
         return (output ?? image).cropped(to: extent)
     }
@@ -160,6 +175,45 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         let left = image.cropped(to: CGRect(x: extent.minX, y: extent.minY, width: extent.width / 2, height: extent.height))
         let flipped = left.transformed(by: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 2 * extent.midX, ty: 0))
         return flipped.composited(over: left)
+    }
+
+    /// 拍の頭で大きくなり、拍の間に元の大きさへ戻る。拍がないときは何もしない。
+    private func bpmBump(_ image: CIImage, _ p: EffectParameters, beat: Double?) -> CIImage? {
+        guard let beat else { return image }
+        let scale = Self.bumpScale(beat: beat, amount: p.x, speed: p.y)
+        let extent = image.extent
+        let transform = CGAffineTransform(translationX: -extent.midX, y: -extent.midY)
+            .concatenating(CGAffineTransform(scaleX: scale, y: scale))
+            .concatenating(CGAffineTransform(translationX: extent.midX, y: extent.midY))
+        return image.transformed(by: transform)
+    }
+
+    /// 拍に合わせて表示 / 非表示を切り替える。非表示のときは透明（オーバーレイなら消え、デッキなら黒くなる）。
+    private func bpmStrobe(_ image: CIImage, _ p: EffectParameters, beat: Double?) -> CIImage? {
+        guard let beat else { return image }
+        return Self.strobeVisible(beat: beat, x: p.x) ? image : CIImage.clear.cropped(to: image.extent)
+    }
+
+    /// BPM バンプの大きさ。拍の頭で 1 + 量（最大 30%）、そこから指数関数で 1 に戻る。
+    static func bumpScale(beat: Double, amount: Double, speed: Double) -> CGFloat {
+        let phase = beat - beat.rounded(.down)
+        let maxGrow = 0.3 * min(max(amount, 0), 1)
+        let decay = 2 + 10 * min(max(speed, 0), 1)
+        return CGFloat(1 + maxGrow * exp(-decay * phase))
+    }
+
+    /// BPM ストロボで何拍ごとに切り替えるか（X: 0〜1 を 1 / 2 / 4 拍に割り当てる）
+    static func strobeBeats(x: Double) -> Int {
+        let choices = [1, 2, 4]
+        let index = min(Int(min(max(x, 0), 1) * Double(choices.count)), choices.count - 1)
+        return choices[index]
+    }
+
+    /// BPM ストロボで表示するか。区切りの前半は表示、後半は非表示。
+    static func strobeVisible(beat: Double, x: Double) -> Bool {
+        let length = Double(strobeBeats(x: x))
+        let phase = (beat / length) - (beat / length).rounded(.down)
+        return phase < 0.5
     }
 
     // MARK: - 計算

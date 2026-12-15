@@ -23,7 +23,10 @@ final class SettingsController {
             defaults.set(resolution.rawValue, forKey: Keys.resolution)
             applyResolution()
             reloadTask?.cancel()
-            reloadTask = Task { [decks] in await decks?.reloadAll() }
+            reloadTask = Task { [decks, overlay] in
+                await decks?.reloadAll()
+                await overlay?.reloadAll()
+            }
         }
     }
 
@@ -85,6 +88,7 @@ final class SettingsController {
     @ObservationIgnored private let defaults: any SettingsStorage
     @ObservationIgnored private let renderer: Renderer?
     @ObservationIgnored private weak var decks: DeckController?
+    @ObservationIgnored private weak var overlay: OverlayController?
     @ObservationIgnored private(set) var reloadTask: Task<Void, Never>?
 
     private enum Keys {
@@ -94,10 +98,16 @@ final class SettingsController {
         static let audioVolume = "settings.audioVolume"
     }
 
-    init(defaults: any SettingsStorage = UserDefaults.standard, renderer: Renderer?, decks: DeckController?) {
+    init(
+        defaults: any SettingsStorage = UserDefaults.standard,
+        renderer: Renderer?,
+        decks: DeckController?,
+        overlay: OverlayController? = nil
+    ) {
         self.defaults = defaults
         self.renderer = renderer
         self.decks = decks
+        self.overlay = overlay
         // 保存されていない・読めない値は既定値にする（720p・30fps・ミュート・音量 100%）
         resolution = (defaults.object(forKey: Keys.resolution) as? String).flatMap(ProcessingResolution.init(rawValue:)) ?? .hd720
         let savedRate = defaults.object(forKey: Keys.frameRate) as? Int ?? 30
