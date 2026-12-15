@@ -52,12 +52,57 @@ struct LogoBounceTests {
         #expect(a.bounces == b.bounces)
     }
 
-    @Test("色の変化: Z が 0 なら変えず、当たるたびに Z に応じてずらす")
-    func hueShift() {
-        #expect(EffectKind.logoBounceHueShift(bounces: 5, amount: 0) == 0)
-        #expect(abs(EffectKind.logoBounceHueShift(bounces: 1, amount: 1) - .pi) < 1e-9)
-        #expect(abs(EffectKind.logoBounceHueShift(bounces: 1, amount: 0.5) - .pi / 2) < 1e-9)
-        #expect(EffectKind.logoBounceHueShift(bounces: 2, amount: 1) < 1e-9, "2 回で 1 周して元の色")
+    @Test("色の変化: Z が 0 なら塗らず、当たるたびに色相を Z の半分ずつ進める")
+    func tintHue() throws {
+        #expect(EffectKind.logoBounceTintHue(bounces: 5, amount: 0) == nil)
+        #expect(EffectKind.logoBounceTintHue(bounces: 0, amount: 0.5) == 0, "最初は赤")
+        #expect(try #require(EffectKind.logoBounceTintHue(bounces: 1, amount: 0.5)) == 0.25)
+        #expect(try #require(EffectKind.logoBounceTintHue(bounces: 1, amount: 1)) == 0.5)
+        #expect(try #require(EffectKind.logoBounceTintHue(bounces: 2, amount: 1)) == 0, "Z が 1 なら 2 回で 1 周")
+        #expect(try #require(EffectKind.logoBounceTintHue(bounces: 7, amount: 0.5)) == 0.75)
+    }
+
+    @Test("塗り替え: 白はちょうどその色、黒は黒のまま、透明は透明のまま")
+    func tint() {
+        let rect = CGRect(x: 0, y: 0, width: 10, height: 10)
+        let cyan = CIColor(red: 0, green: 1, blue: 1)
+        let white = EffectKind.tint(CIImage(color: .white).cropped(to: rect), with: cyan)
+        #expect(isClose(pixel(white, x: 5, y: 5), (0, 255, 255)))
+        let black = EffectKind.tint(CIImage(color: .black).cropped(to: rect), with: cyan)
+        #expect(isClose(pixel(black, x: 5, y: 5), (0, 0, 0)))
+        let clear = EffectKind.tint(CIImage.clear.cropped(to: rect), with: cyan)
+        #expect(pixel(clear, x: 5, y: 5)[3] == 0)
+    }
+
+    @Test("塗り替え: ピンクのロゴも暗くならず、その色そのものになる")
+    func tintKeepsVividColors() {
+        let rect = CGRect(x: 0, y: 0, width: 10, height: 10)
+        let pink = CIImage(color: CIColor(red: 1, green: 0.3, blue: 0.75)).cropped(to: rect)
+        let output = EffectKind.tint(pink, with: CIColor(red: 0, green: 1, blue: 1))
+        #expect(isClose(pixel(output, x: 5, y: 5), (0, 255, 255)))
+    }
+
+    @Test("白いロゴでも、端に当たると色が変わる")
+    func whiteLogoChangesColor() throws {
+        let white = CIImage(color: .white).cropped(to: CGRect(origin: .zero, size: canvas))
+        let parameters = EffectParameters(x: 0.25, y: 0.3, z: 0.5)
+        // 当たった回数が違う 2 つの時刻を探す
+        let first = EffectKind.logoBounceLayout(time: 0, canvas: canvas, size: 0.25, speed: 0.3)
+        var later = 0.5
+        while EffectKind.logoBounceLayout(time: later, canvas: canvas, size: 0.25, speed: 0.3).bounces == first.bounces, later < 60 {
+            later += 0.5
+        }
+        func centerColor(_ time: TimeInterval) -> [UInt8] {
+            let layout = EffectKind.logoBounceLayout(time: time, canvas: canvas, size: 0.25, speed: 0.3)
+            let output = EffectKind.logoBounce.apply(to: white, parameters: parameters, context: EffectContext(time: time))
+            let center = CGPoint(x: layout.origin.x + canvas.width * layout.scale / 2, y: layout.origin.y + canvas.height * layout.scale / 2)
+            return pixel(output, x: center.x, y: center.y)
+        }
+        let before = centerColor(0)
+        let after = centerColor(later)
+        #expect(isClose(before, (255, 0, 0)), "最初は赤: \(before)")
+        #expect(!isClose(after, (255, 0, 0)), "当たった後は別の色: \(after)")
+        #expect(!isClose(after, (255, 255, 255)), "白のままではない: \(after)")
     }
 
     @Test("素材のある所以外は透明になり、範囲は元のまま")

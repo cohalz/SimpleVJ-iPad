@@ -294,12 +294,10 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
                 translationX: extent.minX + layout.origin.x,
                 y: extent.minY + layout.origin.y
             ))
-        let hueShift = Self.logoBounceHueShift(bounces: layout.bounces, amount: p.z)
-        if hueShift != 0 {
-            let filter = CIFilter.hueAdjust()
-            filter.inputImage = moved
-            filter.angle = Float(hueShift)
-            moved = filter.outputImage ?? moved
+        // 白・黒・灰色の素材（ロゴや文字）でも色が変わるよう、色相を回すのではなく、
+        // 明るさだけを残して 1 色で塗り替える（跳ね返るロゴのスクリーンセーバーと同じ見た目）
+        if let hue = Self.logoBounceTintHue(bounces: layout.bounces, amount: p.z) {
+            moved = Self.tint(moved, with: Self.color(hue: hue))
         }
         return moved.composited(over: CIImage.clear.cropped(to: extent))
     }
@@ -327,10 +325,28 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         return (hits.isMultiple(of: 2) ? within : range - within, hits)
     }
 
-    /// 端に当たるたびにずらす色相（ラジアン）。Z が 1 なら 1 回で半周（180°）
-    static func logoBounceHueShift(bounces: Int, amount: Double) -> Double {
-        let perBounce = Double.pi * min(max(amount, 0), 1)
-        return (Double(bounces) * perBounce).truncatingRemainder(dividingBy: 2 * .pi)
+    /// ロゴバウンスで塗る色の色相（0〜1。0 が赤）。端に当たるたびに「色の変化」の半分だけ進める。
+    /// 「色の変化」が 0 なら nil（塗らずに元の色のまま）
+    static func logoBounceTintHue(bounces: Int, amount: Double) -> Double? {
+        let step = 0.5 * min(max(amount, 0), 1)
+        guard step > 0 else { return nil }
+        let hue = Double(bounces) * step
+        return hue - hue.rounded(.down)
+    }
+
+    /// 明るさだけを残して、`color` の 1 色で塗る。白はちょうど `color` になり、不透明度は変えない。
+    /// 明るさには R・G・B の一番大きい値を使う（輝度だとピンクや青のロゴが暗い色になるため）
+    static func tint(_ image: CIImage, with color: CIColor) -> CIImage {
+        let brightest = CIFilter.maximumComponent()
+        brightest.inputImage = image
+        let gray = brightest.outputImage ?? image
+        let filter = CIFilter.colorMatrix()
+        filter.inputImage = gray
+        filter.rVector = CIVector(x: color.red, y: 0, z: 0, w: 0)
+        filter.gVector = CIVector(x: 0, y: color.green, z: 0, w: 0)
+        filter.bVector = CIVector(x: 0, y: 0, z: color.blue, w: 0)
+        filter.aVector = CIVector(x: 0, y: 0, z: 0, w: 1)
+        return filter.outputImage ?? image
     }
 
     /// BPM バンプの大きさ。拍の頭で 1 + 量（最大 30%）、そこから指数関数で 1 に戻る。
