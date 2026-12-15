@@ -3,6 +3,7 @@ import SwiftUI
 /// 画面下部のミックス操作。クロスフェーダー、カット切り替え、マスターの明るさ、ブラックアウト。
 struct MixBar: View {
     @Bindable var mix: MixController
+    let tempo: TempoController
 
     var body: some View {
         // 横幅が足りないときは 2 段に折り返す（はみ出すと画面全体がずれるため）
@@ -53,15 +54,25 @@ struct MixBar: View {
     }
 
     private var crossfader: some View {
-        HStack(spacing: 8) {
-            Text("A")
-                .font(.headline)
-                .foregroundStyle(mix.crossfade < 0.5 ? .primary : .secondary)
-            Slider(value: $mix.crossfade, in: 0...1)
+        // 自動切り替え中は、スライダーも自動で動く値を表示する（触ると自動切り替えを止める）
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: tempo.mode == .stop)) { context in
+            let value = tempo.mode == .stop ? mix.crossfade : tempo.currentCrossfade(at: context.date.hostTime)
+            HStack(spacing: 8) {
+                Text("A")
+                    .font(.headline)
+                    .foregroundStyle(value < 0.5 ? .primary : .secondary)
+                Slider(
+                    value: Binding(
+                        get: { value },
+                        set: { mix.setCrossfadeManually($0) }
+                    ),
+                    in: 0...1
+                )
                 .accessibilityLabel("クロスフェーダー")
-            Text("B")
-                .font(.headline)
-                .foregroundStyle(mix.crossfade > 0.5 ? .primary : .secondary)
+                Text("B")
+                    .font(.headline)
+                    .foregroundStyle(value > 0.5 ? .primary : .secondary)
+            }
         }
         .frame(minWidth: 220)
     }

@@ -29,6 +29,8 @@ final class MixController {
     }
 
     @ObservationIgnored private let renderer: Renderer?
+    /// BPM の自動切り替え。手で操作したら止める。
+    @ObservationIgnored weak var tempo: TempoController?
 
     init(renderer: Renderer?) {
         self.renderer = renderer
@@ -41,8 +43,21 @@ final class MixController {
     }
 
     /// カット切り替え。A 寄りなら B だけに、B 寄りなら A だけに一発で切り替える。
+    /// 自動切り替え中なら止めて、いま映っている側から切り替える。
     func cut() {
+        prepareManualControl()
         crossfade = crossfade < 0.5 ? 1 : 0
+    }
+
+    /// クロスフェーダーを手で動かす（スライダー・プレビューのドラッグ）。自動切り替え中なら止める。
+    func setCrossfadeManually(_ value: Double) {
+        prepareManualControl()
+        crossfade = value
+    }
+
+    /// 手で操作する前に呼ぶ。自動切り替えを止め、止めた位置を crossfade に残す。
+    func prepareManualControl() {
+        tempo?.stopForManualControl()
     }
 
     func toggleBlackout() {

@@ -9,6 +9,7 @@ struct ContentView: View {
     let effects: EffectsController
     let externalDisplay: ExternalDisplayController
     let settings: SettingsController
+    let tempo: TempoController
 
     /// プレビューのドラッグを始めたときのクロスフェーダーの位置
     @State private var dragStartCrossfade: Double?
@@ -22,7 +23,8 @@ struct ContentView: View {
                 DeckPanel(decks: decks, library: library)
                 EffectPanel(effects: effects)
                 LibraryView(store: library, decks: decks)
-                MixBar(mix: mix)
+                TempoBar(tempo: tempo)
+                MixBar(mix: mix, tempo: tempo)
             }
             .padding()
         }
@@ -78,6 +80,10 @@ struct ContentView: View {
                 .gesture(
                     DragGesture(minimumDistance: 4)
                         .onChanged { value in
+                            if dragStartCrossfade == nil {
+                                // 自動切り替え中なら止めて、いま映っている位置からドラッグを始める
+                                mix.prepareManualControl()
+                            }
                             let start = dragStartCrossfade ?? mix.crossfade
                             dragStartCrossfade = start
                             mix.crossfade = MixController.crossfade(
@@ -104,7 +110,8 @@ struct ContentView: View {
         mix: MixController(renderer: renderer),
         effects: EffectsController(renderer: renderer),
         externalDisplay: ExternalDisplayController(renderer: renderer),
-        settings: SettingsController(renderer: renderer, decks: nil)
+        settings: SettingsController(renderer: renderer, decks: nil),
+        tempo: TempoController(renderer: renderer, mix: nil)
     )
 }
 

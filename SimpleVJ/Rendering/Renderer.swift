@@ -144,15 +144,18 @@ final class Renderer: NSObject, @unchecked Sendable {
 
     @objc private func tick(_ link: CADisplayLink) {
         autoreleasepool {
-            renderFrame(time: link.targetTimestamp - startTime)
+            renderFrame(hostTime: link.targetTimestamp)
         }
     }
 
-    private func renderFrame(time: TimeInterval) {
+    private func renderFrame(hostTime: TimeInterval) {
+        let time = hostTime - startTime
         // 前のフレームの GPU 処理が終わっていなければ、待たずにこのフレームを飛ばす
         guard frameGate.tryEnter() else { return }
 
-        let snapshot = currentState
+        var snapshot = currentState
+        // BPM の自動切り替え中は、このフレームの時刻からクロスフェーダーの値を求める
+        snapshot.crossfade = snapshot.effectiveCrossfade(at: hostTime)
         let size = snapshot.resolution.size
         guard let texture = outputTexture(size: size),
               let commandBuffer = commandQueue.makeCommandBuffer()

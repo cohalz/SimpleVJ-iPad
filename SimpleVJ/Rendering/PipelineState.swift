@@ -22,6 +22,13 @@ struct PipelineState: Sendable {
 
     /// クロスフェーダーの位置。0 でデッキ A だけ、1 でデッキ B だけ。
     var crossfade: Double = 0
+    /// BPM に合わせた自動切り替え。あるときは crossfade の代わりに、フレームの時刻から求めた値を使う。
+    var autoSwitch: AutoSwitchPlan?
+
+    /// `hostTime`（CACurrentMediaTime）に描くときのクロスフェーダーの値
+    func effectiveCrossfade(at hostTime: TimeInterval) -> Double {
+        autoSwitch?.crossfade(at: hostTime) ?? crossfade
+    }
 
     var masterEffects: [any ImageEffect] = []
     /// マスター出力の明るさ。0 で真っ黒（ブラックアウト）、1 でそのまま。

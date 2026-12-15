@@ -14,6 +14,7 @@ struct SimpleVJApp: App {
     @State private var mix: MixController
     @State private var effects: EffectsController
     @State private var settings: SettingsController
+    @State private var tempo: TempoController
 
     init() {
         let services = AppServices.bootstrap()
@@ -22,7 +23,12 @@ struct SimpleVJApp: App {
         _library = State(initialValue: LibraryStore())
         let decks = DeckController(renderer: renderer)
         _decks = State(initialValue: decks)
-        _mix = State(initialValue: MixController(renderer: renderer))
+        let mix = MixController(renderer: renderer)
+        _mix = State(initialValue: mix)
+        let tempo = TempoController(renderer: renderer, mix: mix)
+        // 手でクロスフェーダーを触ったら自動切り替えを止める
+        mix.tempo = tempo
+        _tempo = State(initialValue: tempo)
         _effects = State(initialValue: EffectsController(renderer: renderer))
         // 保存した設定（処理解像度・フレームレート・素材音声）を Renderer とデッキにかける
         _settings = State(initialValue: SettingsController(renderer: renderer, decks: decks))
@@ -37,7 +43,8 @@ struct SimpleVJApp: App {
                 mix: mix,
                 effects: effects,
                 externalDisplay: services.externalDisplay,
-                settings: settings
+                settings: settings,
+                tempo: tempo
             )
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
