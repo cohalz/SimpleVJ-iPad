@@ -27,6 +27,15 @@ final class VideoSource: FrameSource, @unchecked Sendable {
 
     private(set) var speed: Double = 1
 
+    /// アプリとして再生していてほしいか（play で true、pause・release で false）。
+    /// HDMI の抜き差しなどでシステムに止められたとき、これが true なら再生し直す。
+    @MainActor private(set) var wantsPlaying = false
+    private var rateObserver: (any NSObjectProtocol)?
+    /// 止められて再生し直した回数（直近 10 秒）。何度やっても止まるときは、繰り返しすぎないように止める
+    @MainActor private var recentResumes: [Date] = []
+    /// 止められて再生し直した回数の合計（テスト・記録用）
+    @MainActor private(set) var resumeCount = 0
+
     /// 動画を開いて、フレームを取り出せる状態にする（まだ再生はしない）。
     /// `maxLongSide` を超える大きさの動画は、デコードの段階で縮小させる（4K でもメモリを使いすぎない）。
     @MainActor
@@ -69,11 +78,25 @@ final class VideoSource: FrameSource, @unchecked Sendable {
                 self?.loopToStart()
             }
         }
+        // HDMI を抜いて音の出力先が消えたときなど、アプリの外の都合で止められたら再生し直す
+        rateObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayer.rateDidChangeNotification,
+            object: player,
+            queue: .main
+        ) { [weak self] note in
+            let reason = (note.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason)?.rawValue ?? "不明"
+            MainActor.assumeIsolated {
+                self?.rateDidChange(reason: reason)
+            }
+        }
     }
 
     deinit {
         if let endObserver {
             NotificationCenter.default.removeObserver(endObserver)
+        }
+        if let rateObserver {
+            NotificationCenter.default.removeObserver(rateObserver)
         }
     }
 
@@ -82,11 +105,34 @@ final class VideoSource: FrameSource, @unchecked Sendable {
     @MainActor
     func play() {
         guard !isReleased else { return }
+        wantsPlaying = true
         player.playImmediately(atRate: Float(speed))
     }
 
     @MainActor
     func pause() {
+        wantsPlaying = false
+        player.pause()
+    }
+
+    /// 再生速度が変わったとき（止められたときを含む）。再生していてほしいのに止まっていたら、再生し直す。
+    @MainActor
+    private func rateDidChange(reason: String) {
+        guard wantsPlaying, !isReleased, player.rate == 0 else { return }
+        let now = Date.now
+        recentResumes = recentResumes.filter { now.timeIntervalSince($0) < 10 } + [now]
+        guard recentResumes.count <= 5 else {
+            DiagnosticLog.write("動画が何度も止められるので、再生し直すのをやめた: 理由=\(reason)")
+            return
+        }
+        DiagnosticLog.write("動画が止められたので再生し直す: 理由=\(reason)")
+        resumeCount += 1
+        player.playImmediately(atRate: Float(speed))
+    }
+
+    /// システムに止められたときと同じ状態を作る（テスト用）。wantsPlaying は変えずにプレイヤーだけを止める
+    @MainActor
+    func simulateSystemPause() {
         player.pause()
     }
 
@@ -117,6 +163,11 @@ final class VideoSource: FrameSource, @unchecked Sendable {
         shared.withLock {
             $0.released = true
             $0.latest = nil
+        }
+        wantsPlaying = false
+        if let rateObserver {
+            NotificationCenter.default.removeObserver(rateObserver)
+            self.rateObserver = nil
         }
         player.pause()
         item.remove(output)

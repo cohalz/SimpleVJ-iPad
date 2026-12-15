@@ -114,6 +114,39 @@ struct VideoSourceTests {
         #expect(!source.isPlaying)
     }
 
+    @Test("HDMI の抜き差しなどでシステムに止められたら、再生し直す")
+    func resumesAfterSystemPause() async throws {
+        let temp = try TemporaryDirectory()
+        defer { temp.remove() }
+        let url = try await MediaFixtures.makeVideo(in: temp.url)
+        let source = try await VideoSource.open(url: url, maxLongSide: 640)
+        defer { source.release() }
+        source.play()
+        #expect(await waitUntil { source.isPlaying })
+
+        source.simulateSystemPause()
+
+        #expect(await waitUntil { source.isPlaying }, "止められても再生に戻る")
+        #expect(source.resumeCount == 1)
+    }
+
+    @Test("アプリが止めたとき（バックグラウンド・取り出し）は、再生し直さない")
+    func doesNotResumeAfterAppPause() async throws {
+        let temp = try TemporaryDirectory()
+        defer { temp.remove() }
+        let url = try await MediaFixtures.makeVideo(in: temp.url)
+        let source = try await VideoSource.open(url: url, maxLongSide: 640)
+        defer { source.release() }
+        source.play()
+        #expect(await waitUntil { source.isPlaying })
+
+        source.pause()
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(!source.isPlaying)
+        #expect(source.resumeCount == 0)
+    }
+
     @Test("動画でないファイルは、落ちずにエラーになる")
     func notAVideo() async throws {
         let temp = try TemporaryDirectory()
