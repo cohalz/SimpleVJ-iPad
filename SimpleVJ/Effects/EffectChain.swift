@@ -104,6 +104,11 @@ final class EffectsController {
         self.renderer = renderer
     }
 
+    /// エフェクトの選択画面のサムネイルの元にする、いまの描画の状態（Renderer がなければ空の状態）
+    func previewSourceState() -> PipelineState {
+        renderer?.currentState ?? PipelineState()
+    }
+
     func chain(for target: EffectTarget) -> EffectChain {
         chains[target] ?? EffectChain()
     }

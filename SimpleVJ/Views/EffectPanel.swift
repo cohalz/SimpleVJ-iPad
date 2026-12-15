@@ -5,6 +5,8 @@ import SwiftUI
 /// 右: 編集中の段のパラメーター（XY パッド＋Z スライダー）。
 struct EffectPanel: View {
     let effects: EffectsController
+    /// エフェクトの選択画面（プレビュー付きの一覧）を開いているか
+    @State private var isPickerPresented = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
@@ -18,6 +20,9 @@ struct EffectPanel: View {
         }
         .padding(12)
         .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .sheet(isPresented: $isPickerPresented) {
+            EffectPickerView(effects: effects, target: effects.selectedTarget)
+        }
     }
 
     private var targetPicker: some View {
@@ -75,12 +80,8 @@ struct EffectPanel: View {
                     }
                 }
             }
-            Menu {
-                ForEach(EffectKind.allCases) { kind in
-                    Button(kind.displayName) {
-                        effects.add(kind, to: target)
-                    }
-                }
+            Button {
+                isPickerPresented = true
             } label: {
                 Label(chain.isFull ? "最大 \(EffectChain.maxCount) 段" : "追加", systemImage: "plus")
                     .padding(.horizontal, 10)
