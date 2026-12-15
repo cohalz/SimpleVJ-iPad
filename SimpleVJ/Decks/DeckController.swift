@@ -1,0 +1,152 @@
+import CoreGraphics
+import Foundation
+import Observation
+
+enum DeckID: String, CaseIterable, Identifiable, Sendable {
+    case a = "A"
+    case b = "B"
+
+    var id: String { rawValue }
+}
+
+/// デッキ 1 台分の、画面に出す状態
+struct DeckStatus: Equatable, Sendable {
+    var item: MediaItem?
+    var isLoading = false
+    var speed: Double = 1
+}
+
+/// デッキ A/B への素材の読み込み・取り出し・再生速度を受け持ち、結果を Renderer に渡す。
+@MainActor
+@Observable
+final class DeckController {
+    /// ライブラリのタップで読み込む先
+    var selectedDeck: DeckID = .a
+    private(set) var status: [DeckID: DeckStatus] = [.a: DeckStatus(), .b: DeckStatus()]
+    var errorMessage: String?
+
+    @ObservationIgnored private let renderer: Renderer?
+    @ObservationIgnored private var videos: [DeckID: VideoSource] = [:]
+    /// 読み込みの世代。読み込み中に別の素材をタップされたら、古い方の結果は捨てる
+    @ObservationIgnored private var loadGeneration: [DeckID: Int] = [:]
+    @ObservationIgnored private var isActive = true
+
+    init(renderer: Renderer?) {
+        self.renderer = renderer
+    }
+
+    func status(of deck: DeckID) -> DeckStatus {
+        status[deck] ?? DeckStatus()
+    }
+
+    // MARK: - 読み込み・取り出し
+
+    /// 素材をデッキに読み込む。`deck` を省くと、選択中のデッキに読み込む。
+    func load(_ item: MediaItem, url: URL, into deck: DeckID? = nil) async {
+        let deck = deck ?? selectedDeck
+        let generation = (loadGeneration[deck] ?? 0) + 1
+        loadGeneration[deck] = generation
+        status[deck, default: DeckStatus()].isLoading = true
+
+        let maxLongSide = maxSourceLongSide
+        let source: any FrameSource
+        do {
+            switch item.kind {
+            case .video:
+                let video = try await VideoSource.open(url: url, maxLongSide: maxLongSide)
+                source = video
+            case .image:
+                source = try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
+            }
+        } catch {
+            if loadGeneration[deck] == generation {
+                status[deck, default: DeckStatus()].isLoading = false
+                errorMessage = "素材を読み込めませんでした: \(error.localizedDescription)"
+            }
+            return
+        }
+
+        // 待っている間に別の素材が選ばれていたら、この結果は使わずに手放す
+        guard loadGeneration[deck] == generation else {
+            (source as? VideoSource)?.release()
+            return
+        }
+
+        releaseVideo(of: deck)
+        if let video = source as? VideoSource {
+            video.setSpeed(status(of: deck).speed)
+            videos[deck] = video
+            if isActive { video.play() }
+        }
+        setRendererSource(source, for: deck)
+        status[deck, default: DeckStatus()].item = item
+        status[deck, default: DeckStatus()].isLoading = false
+    }
+
+    /// デッキを空にする
+    func eject(_ deck: DeckID) {
+        // 読み込み中のものがあれば、その結果も捨てる
+        loadGeneration[deck, default: 0] += 1
+        releaseVideo(of: deck)
+        setRendererSource(nil, for: deck)
+        status[deck, default: DeckStatus()].item = nil
+        status[deck, default: DeckStatus()].isLoading = false
+    }
+
+    /// ライブラリから消す素材を使っているデッキを空にする（再生中のファイルを消さないように）
+    func ejectDecks(using item: MediaItem) {
+        for deck in DeckID.allCases where status(of: deck).item?.id == item.id {
+            eject(deck)
+        }
+    }
+
+    // MARK: - 再生速度
+
+    func setSpeed(_ speed: Double, for deck: DeckID) {
+        let clamped = min(max(speed, VideoSource.speedRange.lowerBound), VideoSource.speedRange.upperBound)
+        status[deck, default: DeckStatus()].speed = clamped
+        videos[deck]?.setSpeed(clamped)
+    }
+
+    // MARK: - アプリの前面・背面
+
+    /// バックグラウンドに回るときに再生を止める
+    func pauseAll() {
+        isActive = false
+        videos.values.forEach { $0.pause() }
+    }
+
+    /// 前面に戻ったら再生を再開する
+    func resumeAll() {
+        isActive = true
+        videos.values.forEach { $0.play() }
+    }
+
+    // MARK: - テスト用
+
+    func videoSource(of deck: DeckID) -> VideoSource? {
+        videos[deck]
+    }
+
+    // MARK: - 内部
+
+    /// 素材は処理解像度の長い辺まで縮小して読む（それ以上の解像度は使わないため）
+    private var maxSourceLongSide: CGFloat {
+        let size = renderer?.currentState.resolution.size ?? ProcessingResolution.hd1080.size
+        return max(size.width, size.height)
+    }
+
+    private func releaseVideo(of deck: DeckID) {
+        videos[deck]?.release()
+        videos[deck] = nil
+    }
+
+    private func setRendererSource(_ source: (any FrameSource)?, for deck: DeckID) {
+        renderer?.updateState { state in
+            switch deck {
+            case .a: state.deckA = source
+            case .b: state.deckB = source
+            }
+        }
+    }
+}

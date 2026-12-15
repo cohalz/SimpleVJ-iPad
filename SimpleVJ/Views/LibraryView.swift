@@ -1,10 +1,11 @@
 import PhotosUI
 import SwiftUI
 
-/// 素材ライブラリの一覧。カメラロールからの追加と、長押しメニューからの削除ができる。
-/// サムネイルをタップしてデッキに読み込む操作は Step 4 で足す。
+/// 素材ライブラリの一覧。カメラロールからの追加、タップで選択中のデッキへの読み込み、
+/// 長押しメニューからの削除ができる。
 struct LibraryView: View {
     let store: LibraryStore
+    let decks: DeckController
     @State private var pickerSelection: [PhotosPickerItem] = []
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
@@ -19,8 +20,20 @@ struct LibraryView: View {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(store.items) { item in
                             LibraryCell(item: item, store: store)
+                                .onTapGesture {
+                                    Task { await decks.load(item, url: store.url(for: item)) }
+                                }
                                 .contextMenu {
+                                    ForEach(DeckID.allCases) { deck in
+                                        Button {
+                                            Task { await decks.load(item, url: store.url(for: item), into: deck) }
+                                        } label: {
+                                            Label("デッキ \(deck.rawValue) に読み込む", systemImage: "play.rectangle")
+                                        }
+                                    }
                                     Button(role: .destructive) {
+                                        // 再生中のファイルを消さないよう、先にデッキから外す
+                                        decks.ejectDecks(using: item)
                                         store.delete(item)
                                     } label: {
                                         Label("ライブラリから削除", systemImage: "trash")

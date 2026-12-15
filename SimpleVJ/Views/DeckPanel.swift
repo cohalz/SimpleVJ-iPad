@@ -1,0 +1,136 @@
+import SwiftUI
+
+/// デッキ A/B の操作パネル。タップでデッキを選び（ライブラリのタップで読み込む先になる）、
+/// 取り出しボタン・上スワイプで空にし、スライダーで再生速度を変える。
+struct DeckPanel: View {
+    let decks: DeckController
+    let library: LibraryStore
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ForEach(DeckID.allCases) { deck in
+                DeckCard(deck: deck, decks: decks, library: library)
+            }
+        }
+        .alert(
+            "エラー",
+            isPresented: Binding(
+                get: { decks.errorMessage != nil },
+                set: { if !$0 { decks.errorMessage = nil } }
+            ),
+            presenting: decks.errorMessage
+        ) { _ in
+            Button("OK") {}
+        } message: { message in
+            Text(message)
+        }
+    }
+}
+
+private struct DeckCard: View {
+    let deck: DeckID
+    let decks: DeckController
+    let library: LibraryStore
+    @State private var thumbnail: UIImage?
+
+    private var status: DeckStatus { decks.status(of: deck) }
+    private var isSelected: Bool { decks.selectedDeck == deck }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            preview
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("デッキ \(deck.rawValue)")
+                        .font(.headline)
+                    if isSelected {
+                        Text("読み込み先")
+                            .font(.caption2)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(Color.accentColor, in: Capsule())
+                    }
+                    Spacer()
+                    Button {
+                        decks.eject(deck)
+                    } label: {
+                        Label("取り出す", systemImage: "eject.fill")
+                            .labelStyle(.iconOnly)
+                    }
+                    .disabled(status.item == nil && !status.isLoading)
+                    .accessibilityLabel("デッキ \(deck.rawValue) を空にする")
+                }
+                speedControl
+                    .disabled(status.item?.kind != .video)
+            }
+        }
+        .padding(10)
+        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture {
+            decks.selectedDeck = deck
+        }
+        // 上にスワイプして取り出す
+        .gesture(
+            DragGesture(minimumDistance: 30)
+                .onEnded { value in
+                    if value.translation.height < -60, abs(value.translation.width) < 80 {
+                        decks.eject(deck)
+                    }
+                }
+        )
+        .task(id: status.item?.id) {
+            if let item = status.item {
+                thumbnail = await library.thumbnail(for: item)
+            } else {
+                thumbnail = nil
+            }
+        }
+    }
+
+    private var preview: some View {
+        Color.black
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(width: 120)
+            .overlay {
+                if status.isLoading {
+                    ProgressView()
+                } else if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text("空")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+
+    private var speedControl: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "speedometer")
+                .foregroundStyle(.secondary)
+            Slider(
+                value: Binding(
+                    get: { status.speed },
+                    set: { decks.setSpeed($0, for: deck) }
+                ),
+                in: VideoSource.speedRange,
+                step: 0.05
+            )
+            // ダブルタップで 1 倍に戻す
+            Text(String(format: "%.2fx", status.speed))
+                .font(.caption.monospacedDigit())
+                .frame(width: 46, alignment: .trailing)
+                .onTapGesture(count: 2) {
+                    decks.setSpeed(1, for: deck)
+                }
+        }
+    }
+}

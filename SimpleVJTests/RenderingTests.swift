@@ -74,11 +74,4 @@ struct RendererTests {
         #expect(renderer.currentState.crossfade == 0.25)
         #expect(renderer.currentState.resolution == .hd1080)
     }
-
-    @Test("仮の素材は処理解像度より大きく、毎回フレームを返す")
-    func testPatternSource() throws {
-        let source = TestPatternSource(label: "A", color: CIColor(red: 1, green: 0, blue: 0))
-        let frame = try #require(source.frame(at: 1.5))
-        #expect(frame.extent.width >= ProcessingResolution.hd1080.size.width)
-    }
 }
