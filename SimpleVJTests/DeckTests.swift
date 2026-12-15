@@ -209,12 +209,21 @@ struct DeckControllerTests {
         defer { temp.remove() }
         let videoURL = try await MediaFixtures.makeVideo(in: temp.url)
         let imageURL = try MediaFixtures.makePNG(in: temp.url, width: 64, height: 36)
-        let (decks, _) = try makeController()
+        let renderer = try #require(Renderer())
+        // 動画だけ、開くのに 0.5 秒かかるようにする（大きな動画の読み込み中を再現する）
+        let decks = DeckController(renderer: renderer) { item, url, maxLongSide in
+            if item.kind == .video {
+                try await Task.sleep(for: .milliseconds(500))
+            }
+            return try await DeckController.openSource(item, url: url, maxLongSide: maxLongSide)
+        }
+        let video = item(.video, url: videoURL)
         let image = item(.image, url: imageURL)
 
-        async let first: Void = decks.load(item(.video, url: videoURL), url: videoURL, into: .a)
-        async let second: Void = decks.load(image, url: imageURL, into: .a)
-        _ = await (first, second)
+        let first = Task { await decks.load(video, url: videoURL, into: .a) }
+        #expect(await waitUntil { decks.status(of: .a).isLoading })
+        await decks.load(image, url: imageURL, into: .a)
+        await first.value
 
         #expect(decks.status(of: .a).item == image)
         #expect(decks.videoSource(of: .a) == nil, "先に選んだ動画は使われずに解放される")

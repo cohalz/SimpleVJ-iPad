@@ -1,11 +1,12 @@
 import SwiftUI
 
-/// 操作画面。上からマスター映像のプレビュー、デッキ A/B、素材ライブラリ、ミックス操作を置く。
+/// 操作画面。上からマスター映像のプレビュー、デッキ A/B、エフェクト、素材ライブラリ、ミックス操作を置く。
 struct ContentView: View {
     let renderer: Renderer?
     let library: LibraryStore
     let decks: DeckController
     let mix: MixController
+    let effects: EffectsController
 
     /// プレビューのドラッグを始めたときのクロスフェーダーの位置
     @State private var dragStartCrossfade: Double?
@@ -14,9 +15,10 @@ struct ContentView: View {
         GeometryReader { geometry in
             VStack(spacing: 12) {
                 preview
-                    // iPadOS 26 以降はウィンドウの縦横比が自由に変わるので、プレビューは高さの 45% までにする
-                    .frame(maxHeight: geometry.size.height * 0.45)
+                    // iPadOS 26 以降はウィンドウの縦横比が自由に変わるので、プレビューは高さの 40% までにする
+                    .frame(maxHeight: geometry.size.height * 0.4)
                 DeckPanel(decks: decks, library: library)
+                EffectPanel(effects: effects)
                 LibraryView(store: library, decks: decks)
                 MixBar(mix: mix)
             }
@@ -77,6 +79,7 @@ struct ContentView: View {
         renderer: renderer,
         library: LibraryStore(),
         decks: DeckController(renderer: renderer),
-        mix: MixController(renderer: renderer)
+        mix: MixController(renderer: renderer),
+        effects: EffectsController(renderer: renderer)
     )
 }

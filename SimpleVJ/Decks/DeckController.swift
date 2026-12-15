@@ -31,8 +31,21 @@ final class DeckController {
     @ObservationIgnored private var loadGeneration: [DeckID: Int] = [:]
     @ObservationIgnored private var isActive = true
 
-    init(renderer: Renderer?) {
+    /// 素材のファイルを開く関数。テストでは読み込みの遅さを再現するために差し替える。
+    typealias SourceOpener = @MainActor (MediaItem, URL, CGFloat) async throws -> any FrameSource
+    @ObservationIgnored private let openSource: SourceOpener
+
+    init(renderer: Renderer?, openSource: @escaping SourceOpener = DeckController.openSource) {
         self.renderer = renderer
+        self.openSource = openSource
+    }
+
+    /// 動画は VideoSource、画像は StillImageSource として開く
+    static func openSource(_ item: MediaItem, url: URL, maxLongSide: CGFloat) async throws -> any FrameSource {
+        switch item.kind {
+        case .video: try await VideoSource.open(url: url, maxLongSide: maxLongSide)
+        case .image: try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
+        }
     }
 
     func status(of deck: DeckID) -> DeckStatus {
@@ -51,13 +64,7 @@ final class DeckController {
         let maxLongSide = maxSourceLongSide
         let source: any FrameSource
         do {
-            switch item.kind {
-            case .video:
-                let video = try await VideoSource.open(url: url, maxLongSide: maxLongSide)
-                source = video
-            case .image:
-                source = try await StillImageSource.open(url: url, maxLongSide: maxLongSide)
-            }
+            source = try await openSource(item, url, maxLongSide)
         } catch {
             if loadGeneration[deck] == generation {
                 status[deck, default: DeckStatus()].isLoading = false
