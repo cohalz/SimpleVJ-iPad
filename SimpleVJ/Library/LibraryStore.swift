@@ -40,6 +40,12 @@ final class LibraryStore {
         }
     }
 
+    /// ID の文字列（ドラッグで渡すもの）から素材を探す
+    func item(withID id: String) -> MediaItem? {
+        guard let uuid = UUID(uuidString: id) else { return nil }
+        return items.first { $0.id == uuid }
+    }
+
     func url(for item: MediaItem) -> URL {
         directories.media.appending(path: item.fileName)
     }

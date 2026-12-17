@@ -16,12 +16,33 @@ struct DeckStatus: Equatable, Sendable {
     var speed: Double = 1
 }
 
+/// ライブラリの素材を入れる先
+enum LoadTarget: Equatable, Sendable {
+    case deck(DeckID)
+    case overlay
+}
+
 /// デッキ A/B への素材の読み込み・取り出し・再生速度を受け持ち、結果を Renderer に渡す。
 @MainActor
 @Observable
 final class DeckController {
-    /// ライブラリのタップで読み込む先
-    var selectedDeck: DeckID = .a
+    /// ライブラリのタップで読み込む先（デッキ A・B かオーバーレイ）
+    var loadTarget: LoadTarget = .deck(.a)
+    /// 最後に読み込み先にしたデッキ（オーバーレイが読み込み先のあいだも覚えておく）
+    private var lastSelectedDeck: DeckID = .a
+
+    /// 読み込み先のデッキ。オーバーレイが読み込み先のときは、最後に選んだデッキ。
+    /// 入れると、そのデッキが読み込み先になる
+    var selectedDeck: DeckID {
+        get {
+            if case .deck(let deck) = loadTarget { return deck }
+            return lastSelectedDeck
+        }
+        set {
+            lastSelectedDeck = newValue
+            loadTarget = .deck(newValue)
+        }
+    }
     private(set) var status: [DeckID: DeckStatus] = [.a: DeckStatus(), .b: DeckStatus()]
     var errorMessage: String?
 

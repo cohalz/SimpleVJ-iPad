@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// 素材ライブラリの一覧。カメラロールからの追加、文字・ロゴの素材の追加・編集、
-/// タップで選択中のデッキへの読み込み、長押しメニューからの削除ができる。
+/// タップで読み込み先（デッキ A・B かオーバーレイ）への読み込み、ドラッグでデッキ・オーバーレイへの読み込み、長押しメニューからの削除ができる。
 struct LibraryView: View {
     let store: LibraryStore
     let decks: DeckController
@@ -34,8 +34,12 @@ struct LibraryView: View {
                         ForEach(store.items) { item in
                             LibraryCell(item: item, store: store)
                                 .onTapGesture {
-                                    Task { await decks.load(item, url: store.url(for: item)) }
+                                    // 読み込み先（デッキ A・B かオーバーレイ）に入れる
+                                    let target = decks.loadTarget
+                                    Task { await MaterialLoader.load(item, url: store.url(for: item), into: target, decks: decks, overlay: overlay) }
                                 }
+                                // デッキやオーバーレイの上までドラッグして落としても入る（素材の ID を渡す）
+                                .draggable(item.id.uuidString)
                                 .contextMenu {
                                     ForEach(DeckID.allCases) { deck in
                                         Button {

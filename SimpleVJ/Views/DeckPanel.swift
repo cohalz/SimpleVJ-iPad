@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// デッキ A/B とオーバーレイの操作パネル。
-/// デッキはタップで選び（ライブラリのタップで読み込む先になる）、取り出しボタン・上スワイプで空にし、
-/// スライダーで再生速度を変える。オーバーレイは表示 / 非表示・不透明度・取り出しを操作する。
+/// デッキとオーバーレイはタップで選び（ライブラリのタップで読み込む先になる）、ライブラリの素材をドラッグして落としても入る。
+/// デッキは取り出しボタン・上スワイプで空にし、スライダーで再生速度を変える。オーバーレイは表示 / 非表示・不透明度・取り出しを操作する。
 struct DeckPanel: View {
     let decks: DeckController
     let overlay: OverlayController
@@ -12,11 +12,11 @@ struct DeckPanel: View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
                 ForEach(DeckID.allCases) { deck in
-                    DeckCard(deck: deck, decks: decks, library: library)
+                    DeckCard(deck: deck, decks: decks, overlay: overlay, library: library)
                 }
             }
             // デッキの横に並べると狭くなるので、オーバーレイは 1 行で下に置く
-            OverlayCard(overlay: overlay, library: library)
+            OverlayCard(overlay: overlay, decks: decks, library: library)
         }
         .alert(
             "エラー",
@@ -45,11 +45,16 @@ struct DeckPanel: View {
     }
 }
 
-/// オーバーレイの操作。中身は、ライブラリの長押しメニュー「オーバーレイに読み込む」で入れる。
+/// オーバーレイの操作。タップで読み込み先になり、ライブラリの素材をタップすると入る。素材をドラッグして落としても入る。
 private struct OverlayCard: View {
     @Bindable var overlay: OverlayController
+    let decks: DeckController
     let library: LibraryStore
     @State private var thumbnail: UIImage?
+    /// 素材をドラッグして、この行の上に重ねているか
+    @State private var isDropTarget = false
+
+    private var isSelected: Bool { decks.loadTarget == .overlay }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -76,6 +81,16 @@ private struct OverlayCard: View {
                     .font(.headline)
                     .lineLimit(1)
                     .fixedSize()
+                if isSelected {
+                    // 空のときは、どうすれば入るかも出す
+                    Text(overlay.item == nil && !overlay.isLoading ? "読み込み先・素材をタップ" : "読み込み先")
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Color.accentColor, in: Capsule())
+                }
                 Button {
                     overlay.isVisible.toggle()
                 } label: {
@@ -101,7 +116,21 @@ private struct OverlayCard: View {
             .accessibilityLabel("オーバーレイを空にする")
         }
         .padding(10)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.white.opacity(isDropTarget ? 0.25 : 0.08), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(isSelected || isDropTarget ? Color.accentColor : .clear, lineWidth: 2)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture {
+            decks.loadTarget = .overlay
+        }
+        // ドラッグで落とした素材は、読み込み先を変えずにオーバーレイへ入れる
+        .dropDestination(for: String.self) { ids, _ in
+            guard let id = ids.first, library.item(withID: id) != nil else { return false }
+            Task { await MaterialLoader.load(id: id, into: .overlay, library: library, decks: decks, overlay: overlay) }
+            return true
+        } isTargeted: { isDropTarget = $0 }
         .task(id: overlay.item) {
             if let item = overlay.item {
                 let image = await library.thumbnail(for: item)
@@ -117,11 +146,14 @@ private struct OverlayCard: View {
 private struct DeckCard: View {
     let deck: DeckID
     let decks: DeckController
+    let overlay: OverlayController
     let library: LibraryStore
     @State private var thumbnail: UIImage?
+    /// 素材をドラッグして、このカードの上に重ねているか
+    @State private var isDropTarget = false
 
     private var status: DeckStatus { decks.status(of: deck) }
-    private var isSelected: Bool { decks.selectedDeck == deck }
+    private var isSelected: Bool { decks.loadTarget == .deck(deck) }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -152,15 +184,21 @@ private struct DeckCard: View {
             }
         }
         .padding(10)
-        .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+        .background(Color.white.opacity(isDropTarget ? 0.25 : 0.08), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
-                .stroke(isSelected ? Color.accentColor : .clear, lineWidth: 2)
+                .stroke(isSelected || isDropTarget ? Color.accentColor : .clear, lineWidth: 2)
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture {
             decks.selectedDeck = deck
         }
+        // ドラッグで落とした素材は、読み込み先を変えずにこのデッキへ入れる
+        .dropDestination(for: String.self) { ids, _ in
+            guard let id = ids.first, library.item(withID: id) != nil else { return false }
+            Task { await MaterialLoader.load(id: id, into: .deck(deck), library: library, decks: decks, overlay: overlay) }
+            return true
+        } isTargeted: { isDropTarget = $0 }
         // 上にスワイプして取り出す
         .gesture(
             DragGesture(minimumDistance: 30)
