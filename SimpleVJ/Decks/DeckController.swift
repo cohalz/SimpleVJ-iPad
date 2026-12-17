@@ -87,6 +87,9 @@ final class DeckController {
             // 背景が「なし」のシーンは、デッキでもオーバーレイでも図形の外が透明になる
             guard let spec = item.scene else { throw SceneSourceError.missingSpec }
             return SceneSource.open(spec, maxLongSide: maxLongSide)
+        case .shader:
+            guard let spec = item.shader else { throw ShaderSourceError.missingSpec }
+            return try await ShaderSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
         }
     }
 

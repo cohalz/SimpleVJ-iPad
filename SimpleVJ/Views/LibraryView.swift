@@ -20,6 +20,10 @@ struct LibraryView: View {
     @State private var supportsImagePlayground = false
     /// 言葉で動画を作る画面を開いているか
     @State private var showsAIGenerator = false
+    /// 言葉でプログラムを書かせる画面を開いているか
+    @State private var showsAIShader = false
+    /// 開いているプログラムの設定画面
+    @State private var shaderEditing: MediaItem?
 
     private let columns = [GridItem(.adaptive(minimum: 120, maximum: 180), spacing: 8)]
 
@@ -58,6 +62,13 @@ struct LibraryView: View {
                                             textEditing = TextEditing(item: item)
                                         } label: {
                                             Label("文字を編集", systemImage: "character.cursor.ibeam")
+                                        }
+                                    }
+                                    if item.kind == .shader {
+                                        Button {
+                                            shaderEditing = item
+                                        } label: {
+                                            Label("色とプログラムを見る", systemImage: "chevron.left.forwardslash.chevron.right")
                                         }
                                     }
                                     if item.kind == .generator {
@@ -120,6 +131,18 @@ struct LibraryView: View {
                 store.addScene(spec)
             }
         }
+        .sheet(isPresented: $showsAIShader) {
+            AIShaderView(writer: ShaderWriters.make()) { spec in
+                store.addShader(spec)
+            }
+        }
+        .sheet(item: $shaderEditing) { item in
+            if let spec = item.shader {
+                ShaderEditorView(initial: spec) { updated in
+                    saveShader(updated, item: item)
+                }
+            }
+        }
         .onChange(of: pickerSelection) { _, selection in
             guard !selection.isEmpty else { return }
             pickerSelection = []
@@ -164,6 +187,11 @@ struct LibraryView: View {
                     showsAIGenerator = true
                 } label: {
                     Label("言葉で動画を作る", systemImage: "text.bubble")
+                }
+                Button {
+                    showsAIShader = true
+                } label: {
+                    Label("言葉でプログラムを書かせる（実験）", systemImage: "chevron.left.forwardslash.chevron.right")
                 }
             } label: {
                 Label("AI で作る", systemImage: "sparkles")
@@ -214,6 +242,16 @@ struct LibraryView: View {
             return
         }
         guard let updated = store.updateText(item.id, spec: spec) else { return }
+        let url = store.url(for: updated)
+        Task {
+            await decks.reloadDecks(using: updated, url: url)
+            await overlay.reload(using: updated, url: url)
+        }
+    }
+
+    /// プログラムの設定画面の「保存」。直したらデッキとオーバーレイにも反映する
+    private func saveShader(_ spec: ShaderSpec, item: MediaItem) {
+        guard let updated = store.updateShader(item.id, spec: spec) else { return }
         let url = store.url(for: updated)
         Task {
             await decks.reloadDecks(using: updated, url: url)
@@ -295,6 +333,7 @@ private struct LibraryCell: View {
         case .logo: "ロゴ"
         case .generator: item.generator?.pattern.displayName ?? "生成"
         case .scene: item.scene?.name ?? "シーン"
+        case .shader: item.shader?.name ?? "プログラム"
         }
         if let text {
             Text(text)
@@ -315,6 +354,7 @@ private struct LibraryCell: View {
         case .logo: "ロゴ"
         case .generator: "生成: \(item.generator?.pattern.displayName ?? "")"
         case .scene: "シーン: \(item.scene?.name ?? "")"
+        case .shader: "プログラム: \(item.shader?.name ?? "")"
         }
     }
 

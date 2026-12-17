@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import SimpleVJ
 
@@ -26,6 +27,32 @@ struct AIDeviceTests {
             } catch {
                 // 安全確認で止まる言葉があるので、止まった言葉を記録して次へ進む
                 print("[AI] 「\(prompt)」→ 失敗: \(error)")
+            }
+        }
+        #endif
+    }
+
+    @Test("実機: 言葉からプログラムを書かせ、何回目で使えるようになったかと重さを記録する")
+    func writesShaderOnDevice() async throws {
+        #if targetEnvironment(simulator)
+        return
+        #else
+        let writer = ShaderWriters.make()
+        guard case .available = writer.availability() else {
+            print("[AI] 使えない: \(writer.availability())")
+            return
+        }
+        for prompt in ["水面のゆらぎ", "ネオンの波", "宇宙の渦", "オーロラ", "拍で広がる輪", "万華鏡"] {
+            let start = Date()
+            let attempts = OSAllocatedUnfairLock(initialState: 0)
+            do {
+                let spec = try await ShaderDesigner(writer: writer).design(prompt) { number in attempts.withLock { $0 = number } }
+                let pipeline = try ShaderCompiler.shared.pipeline(for: spec.code)
+                let ms = ShaderRenderer.measure(spec, pipeline: pipeline)
+                print(String(format: "[AI] 「%@」→ 「%@」%d 回目で成功（%.1f 秒、720p %.2f ms）", prompt, spec.name, attempts.withLock { $0 }, Date().timeIntervalSince(start), ms))
+                print("[AI]    " + spec.code.replacingOccurrences(of: "\n", with: "\n[AI]    "))
+            } catch {
+                print("[AI] 「\(prompt)」→ 失敗（\(attempts.withLock { $0 }) 回）: \(error)")
             }
         }
         #endif

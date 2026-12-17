@@ -224,6 +224,26 @@ final class LibraryStore {
         return item
     }
 
+    // MARK: - プログラムの素材
+
+    @discardableResult
+    func addShader(_ spec: ShaderSpec) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .shader, fileName: "", addedAt: .now, shader: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// プログラムの素材の色や名前を直す。直した後の素材を返す（見つからなければ nil）
+    @discardableResult
+    func updateShader(_ id: UUID, spec: ShaderSpec) -> MediaItem? {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.kind == .shader }) else { return nil }
+        items[index].shader = spec
+        save()
+        thumbnails.remove(id: id)
+        return items[index]
+    }
+
     // MARK: - サムネイル
 
     func thumbnail(for item: MediaItem) async -> UIImage? {

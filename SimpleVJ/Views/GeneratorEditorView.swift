@@ -83,7 +83,7 @@ struct GeneratorPreview: View {
 }
 
 /// 色の選択（6 色と虹）
-private struct GeneratorColorRow: View {
+struct GeneratorColorRow: View {
     @Binding var selection: GeneratorColor
 
     var body: some View {
