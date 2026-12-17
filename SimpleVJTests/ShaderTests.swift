@@ -91,6 +91,17 @@ struct ShaderTests {
         #expect(isClose(pixel(image, x: 160, y: 90), (0, 0, 0)))
     }
 
+    @Test("画面全体が同じ色のプログラムは、場所によるばらつきが小さい。見本は大きい")
+    func variation() throws {
+        let flat = ShaderSpec(name: "x", code: "float r = sin(t * 12.0) * 0.5 + 0.5; return mix(c1, c2, r);", primary: .cyan, secondary: .pink)
+        let flatPipeline = try ShaderCompiler.shared.pipeline(for: flat.code)
+        #expect(ShaderRenderer.spatialVariation(flat, pipeline: flatPipeline) < ShaderDesigner.minVariation)
+        for sample in ShaderSpec.samples {
+            let pipeline = try ShaderCompiler.shared.pipeline(for: sample.code)
+            #expect(ShaderRenderer.spatialVariation(sample, pipeline: pipeline) >= ShaderDesigner.minVariation, "\(sample.name)")
+        }
+    }
+
     @Test("Swift とプログラムで、渡す値の並びと大きさがそろっている")
     func uniformsLayout() {
         #expect(MemoryLayout<ShaderProcessor.Uniforms>.stride == 64)

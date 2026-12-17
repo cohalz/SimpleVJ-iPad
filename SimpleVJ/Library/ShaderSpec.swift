@@ -116,6 +116,8 @@ enum ShaderError: Error, Equatable, LocalizedError {
     case compileFailed(String)
     /// 重すぎる（1 フレームのミリ秒）
     case tooSlow(Double)
+    /// 画面全体がほとんど同じ色（場所で色が変わらない）
+    case flat
     /// この iPad で GPU が使えない
     case noDevice
 
@@ -124,6 +126,7 @@ enum ShaderError: Error, Equatable, LocalizedError {
         case .rejected(let reason): "使えない書き方があります: \(reason)"
         case .compileFailed(let message): "読み込めませんでした: \(message)"
         case .tooSlow(let ms): String(format: "重すぎます（1 フレーム %.1f ms）", ms)
+        case .flat: "画面全体がほとんど同じ色です。画面の位置 p を使って、場所によって色や明るさが変わる絵にしてください"
         case .noDevice: "この iPad では GPU が使えません"
         }
     }
@@ -282,6 +285,32 @@ enum ShaderRenderer {
         let pipeline = try? ShaderCompiler.shared.pipeline(for: spec.code)
         let image = image(spec, pipeline: pipeline, size: size, time: time, beat: beat)
         return GeneratorRenderer.context.createCGImage(image, from: image.extent)
+    }
+
+    /// 画面の場所による色のばらつき（R・G・B それぞれの標準偏差のうち一番大きい値、0〜1）。いくつかの時刻のうち一番大きい値。
+    /// 画面全体が同じ色で点滅するだけのプログラムを止めるため。明るさだけで測ると、ピンクと黄色のように
+    /// 明るさの近い色で描いた絵を見落とすので、色ごとに測る
+    static func spatialVariation(_ spec: ShaderSpec, pipeline: any MTLComputePipelineState) -> Double {
+        let size = CGSize(width: 64, height: 36)
+        var best = 0.0
+        for time in [0.5, 1.3, 2.7] {
+            let image = Self.image(spec, pipeline: pipeline, size: size, time: time, beat: time * 2)
+            guard let cgImage = GeneratorRenderer.context.createCGImage(image, from: image.extent),
+                  let data = cgImage.dataProvider?.data, let bytes = CFDataGetBytePtr(data) else { continue }
+            let bytesPerPixel = cgImage.bitsPerPixel / 8
+            for channel in 0..<3 {
+                var values: [Double] = []
+                for y in 0..<cgImage.height {
+                    for x in 0..<cgImage.width {
+                        values.append(Double(bytes[y * cgImage.bytesPerRow + x * bytesPerPixel + channel]) / 255)
+                    }
+                }
+                let mean = values.reduce(0, +) / Double(values.count)
+                let variance = values.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(values.count)
+                best = max(best, variance.squareRoot())
+            }
+        }
+        return best
     }
 
     /// 720p で何フレームか描き、1 フレームの平均の時間（ミリ秒）を測る。重すぎるプログラムを止めるため

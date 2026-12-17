@@ -32,6 +32,8 @@ struct ShaderDesigner: Sendable {
     static let maxAttempts = 3
     /// 1 フレームの上限（ミリ秒）
     static let maxMilliseconds = 8.0
+    /// 画面の場所による明るさのばらつきの下限。これより小さいと、画面全体がほぼ同じ色
+    static let minVariation = 0.04
 
     let writer: any ShaderWriting
     /// 使えるか確かめる（検査・読み込み・重さ）。だめなら ShaderError
@@ -42,9 +44,10 @@ struct ShaderDesigner: Sendable {
         self.check = check
     }
 
-    /// 本物の確かめ方。読み込んで 720p で描き、重すぎないかを測る
+    /// 本物の確かめ方。読み込んで、場所で色が変わる絵になっているかと、720p で重すぎないかを測る
     @Sendable static func checkOnGPU(_ spec: ShaderSpec) throws {
         let pipeline = try ShaderCompiler.shared.pipeline(for: spec.code)
+        if ShaderRenderer.spatialVariation(spec, pipeline: pipeline) < minVariation { throw ShaderError.flat }
         let milliseconds = ShaderRenderer.measure(spec, pipeline: pipeline)
         if milliseconds > maxMilliseconds { throw ShaderError.tooSlow(milliseconds) }
     }
@@ -122,8 +125,10 @@ struct OnDeviceShaderWriter: ShaderWriting {
     - p: 画面の位置。中心が (0, 0)、縦は -1〜1、横は約 -1.78〜1.78、上がプラス
     - t: 時刻（秒）。動きは t で作る
     - beat: 拍の位置。pulse: 拍の頭で 1 になり、だんだん 0 に戻る値（拍に合わせて光らせたり弾ませたりする）
-    - c1, c2: メインとサブの色
+    - c1, c2: メインとサブの色。プログラムの中では c1 と c2 という名前で使う（ほかの名前の色の変数はない）
     - 最後に return float3(赤, 緑, 青) で、その点の色（0〜1）を返す。背景は黒（float3(0.0)）が基本
+    - 必ず p を使い、画面の場所によって色や明るさが変わる絵にする（画面全体が同じ色になるものは使えない）
+    - 動きは t に 0.3〜3.0 くらいを掛けて作る（大きくしすぎると、ちらつくだけになる）
 
     使える部品:
     float hash21(float2 p)   // 0〜1 の乱数
@@ -158,8 +163,8 @@ struct OnDeviceShaderWriter: ShaderWriting {
             return ShaderDraft(
                 name: String(idea.name.prefix(20)),
                 code: Self.cleanCode(idea.code),
-                primary: GeneratorColor(rawValue: idea.primary.rawValue) ?? .cyan,
-                secondary: GeneratorColor(rawValue: idea.secondary.rawValue) ?? .pink
+                primary: GeneratorColor(rawValue: idea.firstColorChoice.rawValue) ?? .cyan,
+                secondary: GeneratorColor(rawValue: idea.secondColorChoice.rawValue) ?? .pink
             )
         } catch {
             DiagnosticLog.write("AI がプログラムを書けなかった: \(error)")
@@ -178,10 +183,11 @@ struct OnDeviceShaderWriter: ShaderWriting {
 struct ShaderIdea {
     @Guide(description: "映像の短い名前（日本語、10 文字以内）")
     var name: String
-    @Guide(description: "メインの色（プログラムの c1）")
-    var primary: IdeaColor
-    @Guide(description: "サブの色（プログラムの c2）")
-    var secondary: IdeaColor
+    // プログラムの中に項目の名前（primary など）を書いてしまうことがあったので、プログラムに出てこない名前にする
+    @Guide(description: "c1 として渡す色の名前")
+    var firstColorChoice: IdeaColor
+    @Guide(description: "c2 として渡す色の名前")
+    var secondColorChoice: IdeaColor
     @Guide(description: "shade 関数の中身（Metal Shading Language）。最後は return float3(...);")
     var code: String
 }
