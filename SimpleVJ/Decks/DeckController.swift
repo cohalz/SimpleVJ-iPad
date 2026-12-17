@@ -91,6 +91,9 @@ final class DeckController {
         case .shader:
             guard let spec = item.shader else { throw ShaderSourceError.missingSpec }
             return try await ShaderSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
+        case .nameTag:
+            guard let spec = item.nameTag else { throw NameTagSourceError.missingSpec }
+            return try await NameTagSource.open(spec, iconURL: item.fileName.isEmpty ? nil : url, maxLongSide: maxLongSide, transparent: transparentText)
         }
     }
 

@@ -17,7 +17,7 @@ enum ThumbnailGenerator {
         switch kind {
         case .video: try await videoThumbnail(url: url)
         case .image: try imageThumbnail(url: url)
-        case .text, .logo, .generator, .scene, .shader: throw Failure.unreadable
+        case .text, .logo, .generator, .scene, .shader, .nameTag: throw Failure.unreadable
         }
     }
 
@@ -86,6 +86,12 @@ final class ThumbnailCache: @unchecked Sendable {
             SceneRenderer.cgImage(spec.normalized(), size: thumbnailSize, time: 1)
         } else if let spec = item.shader {
             ShaderRenderer.cgImage(spec, size: thumbnailSize, time: 1)
+        } else if let spec = item.nameTag {
+            NameTagRenderer.cgImage(
+                spec,
+                icon: item.fileName.isEmpty ? nil : NameTagRenderer.loadIcon(url: mediaURL, maxPixelSize: ThumbnailGenerator.maxPixelSize),
+                size: thumbnailSize
+            )
         } else {
             try? await ThumbnailGenerator.make(url: mediaURL, kind: item.kind)
         }

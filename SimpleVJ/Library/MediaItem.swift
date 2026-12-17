@@ -14,17 +14,22 @@ enum MediaKind: String, Codable, Sendable {
     case scene
     /// AI が書いたプログラムで描く素材。設定（ShaderSpec）だけを一覧に保存する
     case shader
+    /// 名札の素材（アイコンと DJ 名）。設定（NameTagSpec）を一覧に保存し、アイコンの写しをファイルに持つ
+    case nameTag
 
-    /// 実体のファイルがあるか
+    /// 実体のファイルがあるか（ファイルそのものが素材の動画・画像）
     var hasFile: Bool { self == .video || self == .image }
+
+    /// ライブラリから消すときに、ファイルも一緒に消すか（名札はアイコンの写しを持つ）
+    var ownsFile: Bool { hasFile || self == .nameTag }
 }
 
 /// ライブラリに登録した素材 1 件。動画・画像の実体のファイルはアプリのサンドボックスに置く。
 struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
     let kind: MediaKind
-    /// メディア用ディレクトリの中のファイル名（`<id>.<拡張子>`）
-    let fileName: String
+    /// メディア用ディレクトリの中のファイル名（`<id>.<拡張子>`）。名札ではアイコンの写し（なければ空）
+    var fileName: String
     let addedAt: Date
     /// 動画の長さ（秒）。画像や、長さを読めなかった動画では nil
     var duration: Double?
@@ -38,6 +43,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     var scene: SceneSpec?
     /// プログラムの素材の設定。プログラム以外では nil
     var shader: ShaderSpec?
+    /// 名札の素材の設定。名札以外では nil
+    var nameTag: NameTagSpec?
 }
 
 /// ライブラリのファイルの置き場所
@@ -90,6 +97,8 @@ enum LibraryIndex {
             case .generator: return item.generator != nil
             case .scene: return item.scene != nil
             case .shader: return item.shader != nil
+            // アイコンの写しが消えていても、名前だけの名札として残す
+            case .nameTag: return item.nameTag != nil
             case .video, .image: break
             }
             return fileManager.fileExists(atPath: directories.media.appending(path: item.fileName).path(percentEncoded: false))

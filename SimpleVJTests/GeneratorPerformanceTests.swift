@@ -94,4 +94,31 @@ struct GeneratorPerformanceTests {
         print(String(format: "[計測] %@ スターフィールド＋トンネル＋レーザー: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
         expectFast(result)
     }
+
+    @Test("レイヤー 3 枚を使う組み合わせ（A・B を混ぜ、ロゴ・名札＋ロゴバウンス・レーザー＋エフェクトを重ねる）", arguments: ProcessingResolution.allCases)
+    func threeLayers(resolution: ProcessingResolution) async throws {
+        let width = resolution.size.width
+        var state = PipelineState()
+        state.resolution = resolution
+        state.deckA = source(.starfield, resolution: resolution)
+        state.deckB = source(.tunnel, resolution: resolution)
+        state.crossfade = 0.5
+        var logo = LogoSpec()
+        logo.position = .bottomLeading
+        logo.sizeRatio = 0.2
+        state.overlays[0].source = try await LogoSource.open(logo, maxLongSide: width, transparent: true)
+        state.overlays[1].source = try await NameTagSource.open(NameTagSpec(name: "DJ NAME"), iconURL: nil, maxLongSide: width, transparent: true)
+        state.overlays[1].effects = [
+            ConfiguredEffect(kind: .logoBounce, parameters: EffectKind.logoBounce.defaultParameters),
+            ConfiguredEffect(kind: .bpmBump, parameters: EffectKind.bpmBump.defaultParameters),
+        ]
+        state.overlays[2].source = source(.laser, resolution: resolution, transparent: true)
+        state.overlays[2].effects = [
+            ConfiguredEffect(kind: .bloom, parameters: EffectKind.bloom.defaultParameters),
+            ConfiguredEffect(kind: .rgbSplit, parameters: EffectKind.rgbSplit.defaultParameters),
+        ]
+        let result = try measure(state)
+        print(String(format: "[計測] %@ レイヤー 3 枚: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
+        expectFast(result)
+    }
 }

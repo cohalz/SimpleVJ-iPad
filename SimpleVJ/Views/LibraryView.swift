@@ -12,6 +12,8 @@ struct LibraryView: View {
     @State private var textEditing: TextEditing?
     /// 開いているロゴの編集画面
     @State private var logoEditing: MediaItem?
+    /// 開いている名札の編集画面
+    @State private var nameTagEditing: NameTagEditing?
     /// 開いているジェネレーターの設定画面
     @State private var generatorEditing: MediaItem?
     /// Apple の画像生成画面を開いているか
@@ -80,6 +82,13 @@ struct LibraryView: View {
                                             Label("生成の設定", systemImage: "slider.horizontal.3")
                                         }
                                     }
+                                    if item.kind == .nameTag {
+                                        Button {
+                                            nameTagEditing = NameTagEditing(item: item)
+                                        } label: {
+                                            Label("名札を編集", systemImage: "person.crop.square")
+                                        }
+                                    }
                                     if item.kind == .logo {
                                         Button {
                                             logoEditing = item
@@ -104,6 +113,15 @@ struct LibraryView: View {
         .sheet(item: $textEditing) { editing in
             TextEditorView(initial: editing.item?.text ?? TextSpec(text: "")) { spec in
                 saveText(spec, editing: editing)
+            }
+        }
+        .sheet(item: $nameTagEditing) { editing in
+            NameTagEditorView(
+                store: store,
+                initial: editing.item?.nameTag ?? NameTagSpec(name: ""),
+                currentIcon: editing.item.flatMap { $0.fileName.isEmpty ? nil : store.url(for: $0) }
+            ) { spec, icon in
+                saveNameTag(spec, icon: icon, editing: editing)
             }
         }
         .sheet(item: $logoEditing) { item in
@@ -227,8 +245,18 @@ struct LibraryView: View {
             } label: {
                 Label("ロゴを追加", systemImage: "seal")
             }
-            Button {
-                textEditing = TextEditing(item: nil)
+            // 見出しの行に入りきらないので、名札は「文字を追加」のメニューにまとめる
+            Menu {
+                Button {
+                    textEditing = TextEditing(item: nil)
+                } label: {
+                    Label("文字", systemImage: "textformat")
+                }
+                Button {
+                    nameTagEditing = NameTagEditing(item: nil)
+                } label: {
+                    Label("名札（アイコンと名前）", systemImage: "person.crop.square")
+                }
             } label: {
                 Label("文字を追加", systemImage: "textformat")
             }
@@ -283,6 +311,25 @@ struct LibraryView: View {
         }
     }
 
+    /// 名札の編集画面の「保存」。新しい名札は追加し、既存のものは直してデッキとオーバーレイにも反映する
+    private func saveNameTag(_ spec: NameTagSpec, icon: NameTagIconChange, editing: NameTagEditing) {
+        do {
+            guard let item = editing.item else {
+                let source: URL? = if case .copy(let url) = icon { url } else { nil }
+                try store.addNameTag(spec, iconFrom: source)
+                return
+            }
+            guard let updated = try store.updateNameTag(item.id, spec: spec, icon: icon) else { return }
+            let url = store.url(for: updated)
+            Task {
+                await decks.reloadDecks(using: updated, url: url)
+                await overlay.reload(using: updated, url: url)
+            }
+        } catch {
+            store.errorMessage = "名札を保存できませんでした: \(error.localizedDescription)"
+        }
+    }
+
     /// ロゴの編集画面の「保存」。直したらデッキとオーバーレイにも反映する
     private func saveLogo(_ spec: LogoSpec, item: MediaItem) {
         guard let updated = store.updateLogo(item.id, spec: spec) else { return }
@@ -296,6 +343,12 @@ struct LibraryView: View {
 
 /// 文字の編集画面を開く対象（新しく追加するときは item が nil）
 private struct TextEditing: Identifiable {
+    let id = UUID()
+    let item: MediaItem?
+}
+
+/// 名札の編集画面を開く対象（新しく追加するときは item が nil）
+private struct NameTagEditing: Identifiable {
     let id = UUID()
     let item: MediaItem?
 }
@@ -348,6 +401,7 @@ private struct LibraryCell: View {
         case .generator: item.generator?.pattern.displayName ?? "生成"
         case .scene: item.scene?.name ?? "シーン"
         case .shader: item.shader?.name ?? "プログラム"
+        case .nameTag: "名札"
         }
         if let text {
             Text(text)
@@ -369,6 +423,7 @@ private struct LibraryCell: View {
         case .generator: "生成: \(item.generator?.pattern.displayName ?? "")"
         case .scene: "シーン: \(item.scene?.name ?? "")"
         case .shader: "プログラム: \(item.shader?.name ?? "")"
+        case .nameTag: "名札: \(item.nameTag?.name ?? "")"
         }
     }
 

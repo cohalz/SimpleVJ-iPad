@@ -207,7 +207,7 @@ extension View {
 }
 
 /// フォントの選択。マスごとに、入力中の文字をそのフォントで表示して比べられるようにする。
-private struct FontGrid: View {
+struct FontGrid: View {
     @Binding var selection: TextFont
     let sample: String
 

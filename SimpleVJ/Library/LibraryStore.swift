@@ -114,7 +114,7 @@ final class LibraryStore {
         items.removeAll { $0.id == item.id }
         save()
         // 文字・ロゴの素材はファイルを持たない（ファイル名が空なので、消すとメディアのフォルダーごと消えてしまう）
-        if item.kind.hasFile, !item.fileName.isEmpty {
+        if item.kind.ownsFile, !item.fileName.isEmpty {
             try? FileManager.default.removeItem(at: url(for: item))
         }
         thumbnails.remove(id: item.id)
@@ -222,6 +222,49 @@ final class LibraryStore {
         items.append(item)
         save()
         return item
+    }
+
+    // MARK: - 名札の素材
+
+    /// 名札を追加する。`iconFrom` の画像（ライブラリの画像など）は名札用に写して持つ
+    @discardableResult
+    func addNameTag(_ spec: NameTagSpec, iconFrom source: URL?) throws -> MediaItem {
+        let id = UUID()
+        let fileName = try source.map { try copyIcon(from: $0, for: id) } ?? ""
+        let item = MediaItem(id: id, kind: .nameTag, fileName: fileName, addedAt: .now, nameTag: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// 名札を直す。アイコンを変えたら古い写しは消す。直した後の素材を返す（見つからなければ nil）
+    @discardableResult
+    func updateNameTag(_ id: UUID, spec: NameTagSpec, icon: NameTagIconChange) throws -> MediaItem? {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.kind == .nameTag }) else { return nil }
+        let oldFileName = items[index].fileName
+        switch icon {
+        case .keep:
+            break
+        case .remove:
+            items[index].fileName = ""
+        case .copy(let source):
+            items[index].fileName = try copyIcon(from: source, for: id)
+        }
+        items[index].nameTag = spec
+        save()
+        if icon != .keep, !oldFileName.isEmpty, oldFileName != items[index].fileName {
+            try? FileManager.default.removeItem(at: directories.media.appending(path: oldFileName))
+        }
+        thumbnails.remove(id: id)
+        return items[index]
+    }
+
+    /// アイコンの画像を名札用に写す。変えるたびに別の名前にして、読み込み中の古いファイルを上書きしない
+    private func copyIcon(from source: URL, for id: UUID) throws -> String {
+        let ext = source.pathExtension.isEmpty ? "png" : source.pathExtension.lowercased()
+        let fileName = "\(id.uuidString)-icon-\(UUID().uuidString.prefix(8)).\(ext)"
+        try FileManager.default.copyItem(at: source, to: directories.media.appending(path: fileName))
+        return fileName
     }
 
     // MARK: - プログラムの素材
