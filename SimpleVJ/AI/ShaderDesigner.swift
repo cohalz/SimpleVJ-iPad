@@ -70,19 +70,22 @@ struct ShaderDesigner: Sendable {
             } catch let error as ShaderError {
                 lastProblem = error.errorDescription ?? "\(error)"
                 DiagnosticLog.write("AI のプログラムが使えなかった（\(number) 回目）: \(lastProblem)")
-                request = Self.fixRequest(prompt: prompt, code: draft.code, problem: lastProblem, mode: mode)
+                // 英語のエラーだけでは同じ間違いをくり返すので、よくあるエラーには日本語のヒントを添える
+                request = Self.fixRequest(prompt: prompt, code: draft.code, problem: lastProblem, mode: mode,
+                                          hints: ShaderErrorHints.hints(for: lastProblem, mode: mode))
             }
         }
         throw ShaderDesignError.gaveUp(lastProblem)
     }
 
     /// 書き直しを頼む文。前のプログラムと、使えなかった理由を見せる
-    static func fixRequest(prompt: String, code: String, problem: String, mode: ShaderMode = .body) -> String {
-        """
+    static func fixRequest(prompt: String, code: String, problem: String, mode: ShaderMode = .body, hints: [String] = []) -> String {
+        let hintText = hints.isEmpty ? "" : "\nヒント:\n" + hints.map { "- " + $0 }.joined(separator: "\n") + "\n"
+        return """
         「\(prompt)」の映像のプログラムを書いてください。
         前に書いたプログラムは使えませんでした。理由:
         \(problem)
-
+        \(hintText)
         前に書いたプログラム:
         \(code)
 
@@ -202,6 +205,7 @@ struct OnDeviceShaderWriter: ShaderWriting {
     きまり:
     - 2 つの形を合わせるときは min、なめらかに合わせるときは smin を使う
     - ノイズで表面をゆがめるときは 0.3 倍まで（大きくすると形が崩れる）
+    - 返すのは距離（float 1 つ）だけ。色（float3）は返さない。色はアプリが付けるので、ブロックの色分けなどはできない。形と並び方で表す
     - while は使わない。for は「for (int i = 0; i < 8; i++)」のように回数を数字で書き、64 回まで
     - 小数は 1.0 のように書く。20 行くらいまでの短いプログラムにする
     - 名前は日本語で 10 文字以内
@@ -322,5 +326,66 @@ enum ShaderCodeCleaner {
             text = variable.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\(name)_v")
         }
         return text
+    }
+}
+
+/// よくある読み込みのエラーに、AI が直し方を分かるよう日本語のヒントを付ける
+enum ShaderErrorHints {
+    /// 部品の正しい書き方（引数の数や型を間違えたときに見せる）
+    static let usages: [String: String] = [
+        "hash21": "float hash21(float2 p)",
+        "hash31": "float hash31(float3 p)",
+        "noise": "float noise(float2 p)",
+        "noise3": "float noise3(float3 q)",
+        "fbm": "float fbm(float2 p)",
+        "rotate": "float2 rotate(float2 p, float a)",
+        "rotY": "float3 rotY(float3 q, float a)",
+        "rotX": "float3 rotX(float3 q, float a)",
+        "sdCircle": "float sdCircle(float2 p, float r)",
+        "sdBox": "float sdBox(float2 p, float2 b)",
+        "sdSphere": "float sdSphere(float3 q, float r)",
+        "sdBox3": "float sdBox3(float3 q, float3 b)",
+        "sdTorus": "float sdTorus(float3 q, float R, float r)",
+        "sdHexPrism": "float sdHexPrism(float3 q, float r, float h)",
+        "smin": "float smin(float a, float b, float k)（k は省いてもよい）",
+        "opRep": "float3 opRep(float3 q, float3 c)",
+        "fill": "float fill(float d)",
+        "glow": "float glow(float d, float width)",
+        "hsv": "float3 hsv(float h)",
+    ]
+
+    static func hints(for problem: String, mode: ShaderMode) -> [String] {
+        var hints: [String] = []
+        func add(_ hint: String) { if !hints.contains(hint) { hints.append(hint) } }
+
+        if problem.contains("return object of type 'float' with an rvalue of type 'float3'") {
+            add(mode == .solid
+                ? "map は表面までの距離（float 1 つ）を返します。色（float3）は返さないでください。色はアプリが付けます"
+                : "返す値の型が違います。shade は色を return float3(...) で返します")
+        }
+        if problem.contains("return object of type 'float3' with an rvalue of type 'float'") {
+            add("shade は色（float3）を返します。明るさ v だけなら return float3(v); や return c1 * v; のように float3 にしてください")
+        }
+        for name in captures(in: problem, pattern: #"no matching function for call to '([A-Za-z_][A-Za-z0-9_]*)'"#) {
+            if let usage = usages[name] {
+                add("\(name) の引数の数や型が違います。正しい書き方: \(usage)")
+            } else {
+                add("\(name) の引数の数や型が違います（float・float2・float3 の違いに気をつけてください）")
+            }
+        }
+        for name in captures(in: problem, pattern: #"use of undeclared identifier '([A-Za-z_][A-Za-z0-9_]*)'"#) {
+            add("\(name) という名前はありません。使えるのは、説明にある部品と変数（\(mode == .solid ? "q, t, beat, pulse" : "p, t, beat, pulse, c1, c2")）と、自分で宣言した変数だけです")
+        }
+        if problem.contains("redefinition of") {
+            add("同じ名前の変数を 2 回宣言しています。2 回目は宣言を付けずに入れ直す（a = ...;）か、別の名前にしてください")
+        }
+        return hints
+    }
+
+    private static func captures(in text: String, pattern: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return regex.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range(at: 1), in: text).map { String(text[$0]) }
+        }
     }
 }

@@ -66,7 +66,7 @@ struct AIDeviceTests {
         #else
         let writer = ShaderWriters.make()
         guard case .available = writer.availability() else { return }
-        for prompt in ["溶け合う球", "ねじれる柱の列", "回る立方体", "浮かぶドーナツ", "うねる球", "積み木の塔"] {
+        for prompt in ["テトリス", "テトリス", "回る立方体", "積み木の塔", "浮かぶドーナツ", "らせん階段"] {
             let start = Date()
             let attempts = OSAllocatedUnfairLock(initialState: 0)
             do {

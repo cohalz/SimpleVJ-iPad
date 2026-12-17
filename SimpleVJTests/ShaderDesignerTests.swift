@@ -213,3 +213,65 @@ struct ShaderCodeFixTests {
         (try? ShaderCompiler.shared.pipeline(for: code)) != nil
     }
 }
+
+struct ShaderErrorHintTests {
+    @Test("立体で色を返したら、距離を返すよう伝える。平面で数 1 つを返したら、色にするよう伝える")
+    func returnTypes() {
+        let solid = ShaderErrorHints.hints(for: "4 行目: cannot initialize return object of type 'float' with an rvalue of type 'float3' (vector of 3 'float' values)", mode: .solid)
+        #expect(solid.first?.contains("距離（float 1 つ）") == true)
+        let flat = ShaderErrorHints.hints(for: "2 行目: cannot initialize return object of type 'float3' with an rvalue of type 'float'", mode: .body)
+        #expect(flat.first?.contains("return float3(v)") == true)
+    }
+
+    @Test("引数を間違えた部品には、正しい書き方を見せる")
+    func usages() {
+        let hints = ShaderErrorHints.hints(for: "5 行目: no matching function for call to 'sdTorus'\n6 行目: no matching function for call to 'sdTorus'", mode: .solid)
+        #expect(hints == ["sdTorus の引数の数や型が違います。正しい書き方: float sdTorus(float3 q, float R, float r)"], "同じヒントは 1 回だけ")
+        #expect(ShaderErrorHints.hints(for: "no matching function for call to 'myShape'", mode: .solid).first?.contains("float・float2・float3") == true)
+    }
+
+    @Test("ない名前には、使える変数を見せる（平面と立体で違う）")
+    func undeclared() {
+        #expect(ShaderErrorHints.hints(for: "use of undeclared identifier 'color'", mode: .solid).first?.contains("q, t, beat, pulse") == true)
+        #expect(ShaderErrorHints.hints(for: "use of undeclared identifier 'color'", mode: .body).first?.contains("c1, c2") == true)
+    }
+
+    @Test("知らないエラーにはヒントを付けない")
+    func unknown() {
+        #expect(ShaderErrorHints.hints(for: "expected expression", mode: .body).isEmpty)
+    }
+
+    @Test("書き直しの頼みに、ヒントを箇条書きで入れる")
+    func fixRequestHasHints() {
+        let request = ShaderDesigner.fixRequest(prompt: "テトリス", code: "return c1;", problem: "読み込めませんでした", mode: .solid, hints: ["距離を返す", "色は返さない"])
+        #expect(request.contains("ヒント:\n- 距離を返す\n- 色は返さない"))
+        #expect(!ShaderDesigner.fixRequest(prompt: "a", code: "b", problem: "c").contains("ヒント:"))
+    }
+}
+
+struct ShaderDesignerHintFlowTests {
+    @Test("立体で色を返したら、次の頼みに「距離を返す」ヒントが入り、直したプログラムを使う")
+    func solidColorReturnRetried() async throws {
+        let writer = FakeWriterForHints(["return float3(1.0, 0.0, 0.0);", ShaderSpec.solidSamples[1].code])
+        let compileOnly: @Sendable (ShaderSpec) throws -> Void = { spec in _ = try ShaderCompiler.shared.pipeline(for: spec) }
+        let spec = try await ShaderDesigner(writer: writer, check: compileOnly).design("テトリス", mode: .solid)
+        #expect(spec.code == ShaderSpec.solidSamples[1].code)
+        #expect(writer.requests.withLock { $0 }.last?.contains("距離（float 1 つ）") == true)
+    }
+}
+
+/// ヒントの流れを確かめるための偽の AI（決まった順にプログラムを返す）
+private final class FakeWriterForHints: ShaderWriting, @unchecked Sendable {
+    private let codes: OSAllocatedUnfairLock<[String]>
+    let requests = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+    init(_ codes: [String]) { self.codes = OSAllocatedUnfairLock(initialState: codes) }
+
+    func availability() -> AIAvailability { .available }
+
+    func write(_ request: String, mode: ShaderMode) async throws -> ShaderDraft {
+        requests.withLock { $0.append(request) }
+        let code = codes.withLock { $0.isEmpty ? "" : $0.removeFirst() }
+        return ShaderDraft(name: "テスト", code: code, primary: .cyan, secondary: .pink)
+    }
+}
