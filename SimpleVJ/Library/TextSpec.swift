@@ -269,13 +269,15 @@ enum TextRenderer {
 /// デッキに読み込んだ文字の素材。読み込み時に 1 回だけ画像にする。
 struct TextSource: FrameSource {
     let image: CIImage
+    var contentBounds: CGRect?
 
     static func open(_ spec: TextSpec, maxLongSide: CGFloat, transparent: Bool = false) async throws -> TextSource {
         // 処理解像度の 16:9 の大きさで描く
         let size = CGSize(width: maxLongSide.rounded(), height: (maxLongSide * 9 / 16).rounded())
         return try await Task.detached(priority: .userInitiated) {
             guard let image = TextRenderer.ciImage(spec, size: size, transparent: transparent) else { throw TextSourceError.renderFailed }
-            return TextSource(image: image)
+            let bounds = spec.isEmpty ? nil : ContentBounds.fromTopLeft(TextRenderer.layout(spec, in: size).frame, imageSize: size)
+            return TextSource(image: image, contentBounds: bounds)
         }.value
     }
 

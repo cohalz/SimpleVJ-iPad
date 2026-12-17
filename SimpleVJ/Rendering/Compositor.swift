@@ -33,8 +33,9 @@ enum Compositor {
         time: TimeInterval,
         context: EffectContext
     ) -> CIImage? {
-        guard let frame = source?.frame(at: time, beat: context.beat) else { return nil }
+        guard let source, let frame = source.frame(at: time, beat: context.beat) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill)
+        let context = withContentRect(context, source: source, frame: frame, canvas: canvas)
         return applyEffects(effects, to: fitted, canvas: canvas, context: context)
     }
 
@@ -47,8 +48,9 @@ enum Compositor {
         context: EffectContext
     ) -> CIImage? {
         let opacity = min(max(layer.opacity.isFinite ? layer.opacity : 1, 0), 1)
-        guard layer.visible, opacity > 0, let frame = layer.source?.frame(at: time, beat: context.beat) else { return nil }
+        guard layer.visible, opacity > 0, let source = layer.source, let frame = source.frame(at: time, beat: context.beat) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill, background: nil)
+        let context = withContentRect(context, source: source, frame: frame, canvas: canvas)
         let effected = applyEffects(layer.effects, to: fitted, canvas: canvas, context: context)
         guard opacity < 1 else { return effected }
         let filter = CIFilter.colorMatrix()
@@ -57,16 +59,33 @@ enum Compositor {
         return filter.outputImage?.cropped(to: canvas) ?? effected
     }
 
+    /// 素材の絵がある範囲を、処理解像度の枠に収めたあとの座標に直して `context` に入れる
+    private static func withContentRect(_ context: EffectContext, source: any FrameSource, frame: CIImage, canvas: CGRect) -> EffectContext {
+        guard let bounds = source.contentBounds,
+              let transform = ImageFitting.transform(from: frame.extent, into: canvas.size, mode: .fill)
+        else { return context }
+        let rect = bounds.applying(transform).intersection(canvas)
+        guard !rect.isNull, !rect.isEmpty else { return context }
+        var context = context
+        context.contentRect = rect
+        return context
+    }
+
     /// エフェクトを順にかける。ぼかしなどで枠の外に広がった分は切り落とす。
-    private static func applyEffects(
+    /// 形や位置を変える段のあとは、絵がある範囲がずれるので渡さない
+    static func applyEffects(
         _ effects: [any ImageEffect],
         to image: CIImage,
         canvas: CGRect,
         context: EffectContext
     ) -> CIImage {
-        effects
-            .reduce(image) { partial, effect in effect.apply(to: partial, context: context) }
-            .cropped(to: canvas)
+        var context = context
+        var output = image
+        for effect in effects {
+            output = effect.apply(to: output, context: context)
+            if !effect.preservesLayout { context.contentRect = nil }
+        }
+        return output.cropped(to: canvas)
     }
 
     private static func mix(_ a: CIImage, _ b: CIImage, crossfade: Double) -> CIImage {

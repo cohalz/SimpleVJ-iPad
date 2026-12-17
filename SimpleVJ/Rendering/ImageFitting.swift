@@ -27,14 +27,20 @@ enum ImageFitting {
         func finish(_ result: CIImage) -> CIImage {
             backdrop.map { result.composited(over: $0) } ?? result
         }
-        let extent = image.extent
-
         // 生成フィルターなど extent が無限の画像は、拡大・縮小せずに切り抜くだけにする
-        guard !extent.isInfinite, extent.width > 0, extent.height > 0,
-              size.width > 0, size.height > 0
-        else {
+        guard let transform = transform(from: image.extent, into: size, mode: mode) else {
             return finish(image.cropped(to: canvas))
         }
+        return finish(image
+            .transformed(by: transform)
+            .cropped(to: canvas))
+    }
+
+    /// `extent` の画像を `size` の枠に収めるときの変換。extent が無限・空なら nil
+    static func transform(from extent: CGRect, into size: CGSize, mode: ScaleMode) -> CGAffineTransform? {
+        guard !extent.isInfinite, extent.width > 0, extent.height > 0,
+              size.width > 0, size.height > 0
+        else { return nil }
 
         let scaleX = size.width / extent.width
         let scaleY = size.height / extent.height
@@ -46,15 +52,11 @@ enum ImageFitting {
         // 原点に寄せてから拡大・縮小し、枠の中央に置く
         let scaledWidth = extent.width * scale
         let scaledHeight = extent.height * scale
-        let transform = CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
+        return CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
             .concatenating(CGAffineTransform(scaleX: scale, y: scale))
             .concatenating(CGAffineTransform(
                 translationX: (size.width - scaledWidth) / 2,
                 y: (size.height - scaledHeight) / 2
             ))
-
-        return finish(image
-            .transformed(by: transform)
-            .cropped(to: canvas))
     }
 }

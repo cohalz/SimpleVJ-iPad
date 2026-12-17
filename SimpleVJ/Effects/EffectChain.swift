@@ -68,6 +68,8 @@ struct ConfiguredEffect: ImageEffect {
     let kind: EffectKind
     let parameters: EffectParameters
 
+    var preservesLayout: Bool { kind.preservesLayout }
+
     func apply(to image: CIImage) -> CIImage {
         kind.apply(to: image, parameters: parameters)
     }

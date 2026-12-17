@@ -92,7 +92,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .kaleidoscope: ["中心 X", "中心 Y", "分割数"]
         case .bpmBump: ["量", "戻る速さ"]
         case .bpmStrobe: ["何拍ごとか（1 / 2 / 4）"]
-        case .logoBounce: ["大きさ", "速さ", "色の変化"]
+        case .logoBounce: ["大きさ（動画・画像）", "速さ", "色の変化"]
         case .posterize: ["色の段階"]
         case .thermal, .xRay, .comic: []
         case .vignette: ["強さ", "明るい範囲"]
@@ -162,7 +162,7 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .mirror: mirror(image)
         case .bpmBump: bpmBump(image, p, beat: context.beat)
         case .bpmStrobe: bpmStrobe(image, p, beat: context.beat)
-        case .logoBounce: logoBounce(image, p, time: context.time ?? 0)
+        case .logoBounce: logoBounce(image, p, time: context.time ?? 0, contentRect: context.contentRect)
         case .posterize: posterize(image, p)
         case .thermal: thermal(image)
         case .xRay: xRay(image)
@@ -284,8 +284,23 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
 
     /// 小さくして斜め 45° に動かし、画面の端で跳ね返らせる。空いた所は透明。
     /// 端に当たるたびに色相をずらす（Z が 0 なら変えない）。
-    private func logoBounce(_ image: CIImage, _ p: EffectParameters, time: TimeInterval) -> CIImage? {
+    /// 絵がある範囲（`contentRect`）が分かる素材（文字・ロゴ・名札）は、その範囲だけを元の大きさのまま動かし、
+    /// 絵の端が画面の端に当たって跳ね返るようにする（「大きさ」は使わない）。
+    private func logoBounce(_ image: CIImage, _ p: EffectParameters, time: TimeInterval, contentRect: CGRect?) -> CIImage? {
         let extent = image.extent
+        if let contentRect, !contentRect.isEmpty {
+            let layout = Self.logoBounceContentLayout(time: time, canvas: extent.size, content: contentRect.size, speed: p.y)
+            var moved = image
+                .cropped(to: contentRect)
+                .transformed(by: CGAffineTransform(
+                    translationX: extent.minX + layout.origin.x - contentRect.minX,
+                    y: extent.minY + layout.origin.y - contentRect.minY
+                ))
+            if let hue = Self.logoBounceTintHue(bounces: layout.bounces, amount: p.z) {
+                moved = Self.tint(moved, with: Self.color(hue: hue))
+            }
+            return moved.composited(over: CIImage.clear.cropped(to: extent))
+        }
         let layout = Self.logoBounceLayout(time: time, canvas: extent.size, size: p.x, speed: p.y)
         var moved = image
             .transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
@@ -306,14 +321,35 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     /// 毎フレーム足していくのではなく経過時間から求めるので、フレームを飛ばしても動きがずれない。
     static func logoBounceLayout(time: TimeInterval, canvas: CGSize, size: Double, speed: Double) -> (origin: CGPoint, scale: CGFloat, bounces: Int) {
         let scale = CGFloat(0.2 + 0.6 * min(max(size, 0), 1))
+        let moving = CGSize(width: canvas.width * scale, height: canvas.height * scale)
+        let motion = logoBounceContentLayout(time: time, canvas: canvas, content: moving, speed: speed)
+        return (motion.origin, scale, motion.bounces)
+    }
+
+    /// 大きさ `content` の絵を動かすときの位置（絵の左下。枠の左下が原点）と、端に当たった回数。
+    /// 絵が枠より大きい向きには動かさない
+    static func logoBounceContentLayout(time: TimeInterval, canvas: CGSize, content: CGSize, speed: Double) -> (origin: CGPoint, bounces: Int) {
         let pixelsPerSecond = canvas.width * CGFloat(0.05 + 0.55 * min(max(speed, 0), 1))
         let distance = pixelsPerSecond * CGFloat(max(time, 0))
-        let rangeX = canvas.width * (1 - scale)
-        let rangeY = canvas.height * (1 - scale)
+        let rangeX = max(canvas.width - content.width, 0)
+        let rangeY = max(canvas.height - content.height, 0)
         // 縦と横で始まりの位置をずらして、角から動き出さないようにする
         let x = bounce(distance + rangeX * 0.3, range: rangeX)
         let y = bounce(distance + rangeY * 0.6, range: rangeY)
-        return (CGPoint(x: x.position, y: y.position), scale, x.hits + y.hits)
+        return (CGPoint(x: x.position, y: y.position), x.hits + y.hits)
+    }
+
+    /// かけても絵の形と位置が変わらない（色・明るさだけを変える）エフェクトか
+    var preservesLayout: Bool {
+        switch self {
+        case .colorControls, .hueRotate, .invert, .monochrome, .twoTone, .posterize,
+             .thermal, .xRay, .comic, .vignette, .bpmStrobe, .bpmFlash:
+            true
+        case .blur, .zoomBlur, .pixellate, .kaleidoscope, .mirror, .bpmBump, .logoBounce,
+             .bloom, .motionBlur, .twirl, .bulge, .crystallize, .halftone, .triangleKaleidoscope,
+             .edges, .rgbSplit, .blockNoise, .bpmZoom:
+            false
+        }
     }
 
     /// 0〜range を一定の速さで往復するときの位置と、端に当たった回数

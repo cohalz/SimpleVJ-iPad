@@ -90,12 +90,14 @@ enum LogoRenderer {
 /// デッキに読み込んだロゴの素材。読み込み時に処理解像度で 1 回だけ描く（拡大してもぼやけない）
 struct LogoSource: FrameSource {
     let image: CIImage
+    var contentBounds: CGRect?
 
     static func open(_ spec: LogoSpec, maxLongSide: CGFloat, transparent: Bool = false) async throws -> LogoSource {
         let size = CGSize(width: maxLongSide.rounded(), height: (maxLongSide * 9 / 16).rounded())
         return try await Task.detached(priority: .userInitiated) {
             guard let image = LogoRenderer.ciImage(spec, size: size, transparent: transparent) else { throw LogoSourceError.renderFailed }
-            return LogoSource(image: image)
+            let bounds = ContentBounds.fromTopLeft(LogoRenderer.frame(spec, in: size), imageSize: size, paddingRatio: 0.005)
+            return LogoSource(image: image, contentBounds: bounds)
         }.value
     }
 
