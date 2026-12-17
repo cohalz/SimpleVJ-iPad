@@ -25,6 +25,18 @@ struct ShaderEditorView: View {
                     Section("サブの色（c2）") {
                         GeneratorColorRow(selection: $spec.secondary)
                     }
+                    Section {
+                        Picker("背景", selection: $spec.background) {
+                            ForEach(ShaderBackground.allCases, id: \.self) { background in
+                                Text(background.displayName).tag(background)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    } header: {
+                        Text("背景")
+                    } footer: {
+                        Text("「16 拍ごと」にすると、白 → 黒 → 濃紺 → 紫と切り替わります。背景の色を使っていないプログラムでは変わりません。")
+                    }
                     Section("プログラム（読むだけ）") {
                         ShaderCodeView(code: spec.code)
                     }

@@ -48,12 +48,35 @@ struct AIDeviceTests {
             let attempts = OSAllocatedUnfairLock(initialState: 0)
             do {
                 let spec = try await ShaderDesigner(writer: writer).design(prompt) { number in attempts.withLock { $0 = number } }
-                let pipeline = try ShaderCompiler.shared.pipeline(for: spec.code)
+                let pipeline = try ShaderCompiler.shared.pipeline(for: spec)
                 let ms = ShaderRenderer.measure(spec, pipeline: pipeline)
                 print(String(format: "[AI] 「%@」→ 「%@」%d 回目で成功（%.1f 秒、720p %.2f ms）", prompt, spec.name, attempts.withLock { $0 }, Date().timeIntervalSince(start), ms))
                 print("[AI]    " + spec.code.replacingOccurrences(of: "\n", with: "\n[AI]    "))
             } catch {
                 print("[AI] 「\(prompt)」→ 失敗（\(attempts.withLock { $0 }) 回）: \(error)")
+            }
+        }
+        #endif
+    }
+
+    @Test("実機: 言葉から立体のプログラムを書かせる")
+    func writesSolidShaderOnDevice() async throws {
+        #if targetEnvironment(simulator)
+        return
+        #else
+        let writer = ShaderWriters.make()
+        guard case .available = writer.availability() else { return }
+        for prompt in ["溶け合う球", "ねじれる柱の列", "回る立方体", "浮かぶドーナツ", "うねる球", "積み木の塔"] {
+            let start = Date()
+            let attempts = OSAllocatedUnfairLock(initialState: 0)
+            do {
+                let spec = try await ShaderDesigner(writer: writer).design(prompt, mode: .solid) { number in attempts.withLock { $0 = number } }
+                let pipeline = try ShaderCompiler.shared.pipeline(for: spec)
+                let ms = ShaderRenderer.measure(spec, pipeline: pipeline)
+                print(String(format: "[AI] 立体「%@」→ 「%@」%d 回目で成功（%.1f 秒、720p %.2f ms）", prompt, spec.name, attempts.withLock { $0 }, Date().timeIntervalSince(start), ms))
+                print("[AI]    " + spec.code.replacingOccurrences(of: "\n", with: "\n[AI]    "))
+            } catch {
+                print("[AI] 立体「\(prompt)」→ 失敗（\(attempts.withLock { $0 }) 回）: \(error)")
             }
         }
         #endif

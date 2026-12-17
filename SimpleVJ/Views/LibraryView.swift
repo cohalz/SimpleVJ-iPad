@@ -197,11 +197,23 @@ struct LibraryView: View {
                 Label("AI で作る", systemImage: "sparkles")
             }
             Menu {
-                ForEach(GeneratorPattern.allCases) { pattern in
-                    Button {
-                        store.addGenerator(pattern.defaultSpec)
-                    } label: {
-                        Label(pattern.displayName, systemImage: pattern.systemImage)
+                Section("平面") {
+                    ForEach(GeneratorPattern.allCases) { pattern in
+                        Button {
+                            store.addGenerator(pattern.defaultSpec)
+                        } label: {
+                            Label(pattern.displayName, systemImage: pattern.systemImage)
+                        }
+                    }
+                }
+                // 立体の見本は「プログラム」の素材として入る（色・背景は「色とプログラムを見る」で変えられる）
+                Section("立体") {
+                    ForEach(ShaderPresets.all, id: \.name) { preset in
+                        Button {
+                            store.addShader(preset)
+                        } label: {
+                            Label(preset.name, systemImage: "cube")
+                        }
                     }
                 }
             } label: {

@@ -12,7 +12,8 @@ struct ShaderDraft: Equatable, Sendable {
 /// 頼みごとの文から、プログラムを書く（本物は端末の中の言語モデル。テストでは差し替える）
 protocol ShaderWriting: Sendable {
     func availability() -> AIAvailability
-    func write(_ request: String) async throws -> ShaderDraft
+    /// `mode` は平面（shade の中身）か立体（map の中身）
+    func write(_ request: String, mode: ShaderMode) async throws -> ShaderDraft
 }
 
 enum ShaderDesignError: LocalizedError, Equatable {
@@ -46,35 +47,37 @@ struct ShaderDesigner: Sendable {
 
     /// 本物の確かめ方。読み込んで、場所で色が変わる絵になっているかと、720p で重すぎないかを測る
     @Sendable static func checkOnGPU(_ spec: ShaderSpec) throws {
-        let pipeline = try ShaderCompiler.shared.pipeline(for: spec.code)
+        let pipeline = try ShaderCompiler.shared.pipeline(for: spec)
         if ShaderRenderer.spatialVariation(spec, pipeline: pipeline) < minVariation { throw ShaderError.flat }
         let milliseconds = ShaderRenderer.measure(spec, pipeline: pipeline)
         if milliseconds > maxMilliseconds { throw ShaderError.tooSlow(milliseconds) }
     }
 
     /// `attempt` には何回目を書いているかを知らせる（画面に出すため）
-    func design(_ prompt: String, attempt: @Sendable (Int) async -> Void = { _ in }) async throws -> ShaderSpec {
+    func design(_ prompt: String, mode: ShaderMode = .body, attempt: @Sendable (Int) async -> Void = { _ in }) async throws -> ShaderSpec {
         var request = prompt
         var lastProblem = ""
         for number in 1...Self.maxAttempts {
             await attempt(number)
-            let draft = try await writer.write(request)
+            let draft = try await writer.write(request, mode: mode)
             // くり返しやすい間違いは、読み込む前にアプリが直す
-            let spec = ShaderSpec(name: draft.name, code: ShaderCodeCleaner.clean(draft.code), primary: draft.primary, secondary: draft.secondary)
+            // 立体は背景が暗いほうが形が映えるので、紫にする（あとで設定画面で変えられる）
+            let spec = ShaderSpec(name: draft.name, code: ShaderCodeCleaner.clean(draft.code, mode: mode), primary: draft.primary, secondary: draft.secondary,
+                                  mode: mode, background: mode == .solid ? .purple : .black)
             do {
                 try check(spec)
                 return spec
             } catch let error as ShaderError {
                 lastProblem = error.errorDescription ?? "\(error)"
                 DiagnosticLog.write("AI のプログラムが使えなかった（\(number) 回目）: \(lastProblem)")
-                request = Self.fixRequest(prompt: prompt, code: draft.code, problem: lastProblem)
+                request = Self.fixRequest(prompt: prompt, code: draft.code, problem: lastProblem, mode: mode)
             }
         }
         throw ShaderDesignError.gaveUp(lastProblem)
     }
 
     /// 書き直しを頼む文。前のプログラムと、使えなかった理由を見せる
-    static func fixRequest(prompt: String, code: String, problem: String) -> String {
+    static func fixRequest(prompt: String, code: String, problem: String, mode: ShaderMode = .body) -> String {
         """
         「\(prompt)」の映像のプログラムを書いてください。
         前に書いたプログラムは使えませんでした。理由:
@@ -83,7 +86,7 @@ struct ShaderDesigner: Sendable {
         前に書いたプログラム:
         \(code)
 
-        理由のところを直した、shade の中身の全体を書き直してください。
+        理由のところを直した、\(mode == .solid ? "map" : "shade") の中身の全体を書き直してください。
         """
     }
 }
@@ -94,7 +97,7 @@ struct UnsupportedShaderWriter: ShaderWriting {
         .unavailable("言葉から作る機能は iPadOS 26 以降で使えます。")
     }
 
-    func write(_ request: String) async throws -> ShaderDraft {
+    func write(_ request: String, mode: ShaderMode) async throws -> ShaderDraft {
         throw AIDesignError.couldNotDesign
     }
 }
@@ -156,14 +159,14 @@ struct OnDeviceShaderWriter: ShaderWriting {
     \(ShaderSpec.samples[1].code)
     """
 
-    func write(_ request: String) async throws -> ShaderDraft {
+    func write(_ request: String, mode: ShaderMode) async throws -> ShaderDraft {
         do {
-            let session = LanguageModelSession(instructions: Self.instructions)
+            let session = LanguageModelSession(instructions: mode == .solid ? Self.solidInstructions : Self.instructions)
             let response = try await session.respond(to: request, generating: ShaderIdea.self, includeSchemaInPrompt: true, options: GenerationOptions(temperature: 0.7))
             let idea = response.content
             return ShaderDraft(
                 name: String(idea.name.prefix(20)),
-                code: Self.cleanCode(idea.code),
+                code: ShaderCodeCleaner.clean(idea.code, mode: mode),
                 primary: GeneratorColor(rawValue: idea.firstColorChoice.rawValue) ?? .cyan,
                 secondary: GeneratorColor(rawValue: idea.secondColorChoice.rawValue) ?? .pink
             )
@@ -173,10 +176,42 @@ struct OnDeviceShaderWriter: ShaderWriting {
         }
     }
 
-    /// 言語モデルが付けがちな囲み（```metal など）や、関数の宣言ごと書いた部分を取り除く
-    static func cleanCode(_ code: String) -> String {
-        ShaderCodeCleaner.clean(code)
-    }
+    // 安全確認で止まりやすい言葉は入れない
+    static let solidInstructions = """
+    あなたは VJ（ライブの映像演出）のプログラマーです。
+    利用者が書いた雰囲気に合う、動き続ける立体の映像を、Metal Shading Language の関数の中身として書きます。
+
+    書くのは次の関数の中身だけです（関数の宣言は書かない）:
+    float map(float3 q, float t, float beat, float pulse)
+    - q: 空間の位置。物は原点のまわり、半径 2 くらいの中に置く。カメラは原点の周りをゆっくり回りながら見ている
+    - t: 時刻（秒）。動きは t で作る。pulse: 拍の頭で 1 になり、だんだん 0 に戻る値
+    - 返すのは、q から物の表面までの距離（物の内側はマイナス）。陰影・霧・光のにじみ・色はアプリが付ける
+    - 最後に return 距離; で返す
+
+    使える部品:
+    float sdSphere(float3 q, float r)          // 球までの距離
+    float sdBox3(float3 q, float3 b)           // 箱までの距離（b は半分の大きさ）
+    float sdTorus(float3 q, float R, float r)  // ドーナツ形（xz 平面に寝ている）
+    float sdHexPrism(float3 q, float r, float h) // 六角柱（y が高さ）
+    float smin(float a, float b, float k)      // 2 つの距離をなめらかにつなぐ
+    float3 opRep(float3 q, float3 c)           // 空間を c ごとに繰り返す（0 の向きは繰り返さない）
+    float3 rotY(float3 q, float a), float3 rotX(float3 q, float a)  // 回転
+    float noise3(float3 q)                     // なめらかなノイズ 0〜1
+    ほかに sin, cos, fract, floor, abs, length, min, max, mix, clamp, round が使える。
+
+    きまり:
+    - 2 つの形を合わせるときは min、なめらかに合わせるときは smin を使う
+    - ノイズで表面をゆがめるときは 0.3 倍まで（大きくすると形が崩れる）
+    - while は使わない。for は「for (int i = 0; i < 8; i++)」のように回数を数字で書き、64 回まで
+    - 小数は 1.0 のように書く。20 行くらいまでの短いプログラムにする
+    - 名前は日本語で 10 文字以内
+
+    例 1「\(ShaderSpec.solidSamples[0].name)」:
+    \(ShaderSpec.solidSamples[0].code)
+
+    例 2「\(ShaderSpec.solidSamples[1].name)」:
+    \(ShaderSpec.solidSamples[1].code)
+    """
 }
 
 @available(iOS 26.0, *)
@@ -196,7 +231,7 @@ struct ShaderIdea {
 /// AI が書いたプログラムの余計な部分を取り除き、小さな言語モデルがくり返しやすい間違いを機械的に直す。
 /// （エラーを見せて書き直させても、同じ間違いをくり返すことが実機で分かったため）
 enum ShaderCodeCleaner {
-    static func clean(_ code: String) -> String {
+    static func clean(_ code: String, mode: ShaderMode = .body) -> String {
         var text = code.trimmingCharacters(in: .whitespacesAndNewlines)
         // ```metal ... ``` の囲み
         if text.hasPrefix("```") {
@@ -206,22 +241,24 @@ enum ShaderCodeCleaner {
             text = lines.joined(separator: "\n")
         }
         // 「float3 shade(...) {」から書いてしまったときは、中身だけにする
-        if let declaration = text.range(of: #"float3\s+shade\s*\([^)]*\)\s*\{"#, options: .regularExpression),
+        let declarationPattern = mode == .solid ? #"float\s+map\s*\([^)]*\)\s*\{"# : #"float3\s+shade\s*\([^)]*\)\s*\{"#
+        if let declaration = text.range(of: declarationPattern, options: .regularExpression),
            let lastBrace = text.range(of: "}", options: .backwards), lastBrace.lowerBound > declaration.upperBound {
             text = String(text[declaration.upperBound..<lastBrace.lowerBound])
         }
         text = splitStatements(text)
         text = addMissingSemicolons(text)
-        text = assignInsteadOfRedeclaring(text)
+        text = assignInsteadOfRedeclaring(text, mode: mode)
         text = renameShadowingVariables(text)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// shade に渡される値（p・t・beat・pulse・c1・c2）を「float beat = ...」のように宣言し直すと読み込めないので、
     /// 宣言を取って、渡された値に入れ直す形（beat = ...）にする
-    static func assignInsteadOfRedeclaring(_ code: String) -> String {
-        code.replacingOccurrences(
-            of: #"\b(?:float[234]?|half[234]?|int[234]?)\s+(p|t|beat|pulse|c1|c2)\s*="#,
+    static func assignInsteadOfRedeclaring(_ code: String, mode: ShaderMode = .body) -> String {
+        let names = mode == .solid ? "q|t|beat|pulse" : "p|t|beat|pulse|c1|c2|bg|section"
+        return code.replacingOccurrences(
+            of: #"\b(?:float[234]?|half[234]?|int[234]?)\s+("# + names + #")\s*="#,
             with: "$1 =",
             options: .regularExpression
         )

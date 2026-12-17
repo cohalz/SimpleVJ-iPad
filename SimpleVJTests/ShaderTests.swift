@@ -104,9 +104,12 @@ struct ShaderTests {
 
     @Test("Swift とプログラムで、渡す値の並びと大きさがそろっている")
     func uniformsLayout() {
-        #expect(MemoryLayout<ShaderProcessor.Uniforms>.stride == 64)
+        // Metal の構造体: float2 ×2、float ×4、float3 ×3（16 バイトずつ）、float、全体は 16 の倍数
+        #expect(MemoryLayout<ShaderProcessor.Uniforms>.stride == 96)
         #expect(MemoryLayout<ShaderProcessor.Uniforms>.offset(of: \.c1) == 32)
         #expect(MemoryLayout<ShaderProcessor.Uniforms>.offset(of: \.c2) == 48)
+        #expect(MemoryLayout<ShaderProcessor.Uniforms>.offset(of: \.bg) == 64)
+        #expect(MemoryLayout<ShaderProcessor.Uniforms>.offset(of: \.section) == 80)
     }
 }
 

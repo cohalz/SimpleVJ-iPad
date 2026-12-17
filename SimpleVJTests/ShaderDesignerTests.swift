@@ -8,6 +8,7 @@ import Testing
 private final class FakeWriter: ShaderWriting, @unchecked Sendable {
     private let drafts: OSAllocatedUnfairLock<[ShaderDraft]>
     let requests = OSAllocatedUnfairLock<[String]>(initialState: [])
+    let modes = OSAllocatedUnfairLock<[ShaderMode]>(initialState: [])
 
     init(_ codes: [String]) {
         drafts = OSAllocatedUnfairLock(initialState: codes.map { ShaderDraft(name: "テスト", code: $0, primary: .cyan, secondary: .pink) })
@@ -15,8 +16,9 @@ private final class FakeWriter: ShaderWriting, @unchecked Sendable {
 
     func availability() -> AIAvailability { .available }
 
-    func write(_ request: String) async throws -> ShaderDraft {
+    func write(_ request: String, mode: ShaderMode) async throws -> ShaderDraft {
         requests.withLock { $0.append(request) }
+        modes.withLock { $0.append(mode) }
         return drafts.withLock { $0.isEmpty ? ShaderDraft(name: "x", code: "", primary: .white, secondary: .black) : $0.removeFirst() }
     }
 }
@@ -24,7 +26,7 @@ private final class FakeWriter: ShaderWriting, @unchecked Sendable {
 struct ShaderDesignerTests {
     /// 読み込みだけ確かめる（シミュレーターの GPU は遅いので、重さは測らない）
     private let compileOnly: @Sendable (ShaderSpec) throws -> Void = { spec in
-        _ = try ShaderCompiler.shared.pipeline(for: spec.code)
+        _ = try ShaderCompiler.shared.pipeline(for: spec)
     }
 
     @Test("1 回目で読み込めれば、そのまま返す")
@@ -83,6 +85,16 @@ struct ShaderDesignerTests {
             return reason.contains("z")
         }
         #expect(writer.requests.withLock { $0.count } == ShaderDesigner.maxAttempts)
+    }
+
+    @Test("立体を頼むと、AI に立体の書き方を伝え、立体・紫の背景の素材にする。書き直しも map の中身を頼む")
+    func solid() async throws {
+        let writer = FakeWriter(["return x;", ShaderSpec.solidSamples[0].code])
+        let spec = try await ShaderDesigner(writer: writer, check: compileOnly).design("球", mode: .solid)
+        #expect(spec.mode == .solid)
+        #expect(spec.background == .purple)
+        #expect(writer.modes.withLock { $0 } == [.solid, .solid])
+        #expect(writer.requests.withLock { $0 }.last?.contains("map の中身") == true)
     }
 
     @Test("AI が付けがちな囲みや関数の宣言を取り除く")

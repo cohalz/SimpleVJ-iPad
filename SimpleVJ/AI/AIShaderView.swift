@@ -11,10 +11,13 @@ struct AIShaderView: View {
     @State private var errorMessage: String?
     @State private var availability: AIAvailability = .available
     @State private var showsCode = false
+    /// 平面か立体か
+    @State private var mode: ShaderMode = .body
     @Environment(\.dismiss) private var dismiss
 
     /// 書き方の例。押すと入力欄に入る（安全確認で止まりやすい言葉は使わない）
     static let examples = ["水面のゆらぎ", "ネオンの波", "宇宙の渦", "オーロラ", "拍で広がる輪"]
+    static let solidExamples = ["溶け合う球", "ねじれる柱の列", "回る立方体", "浮かぶドーナツ", "うねる球"]
 
     var body: some View {
         NavigationStack {
@@ -26,11 +29,16 @@ struct AIShaderView: View {
                     }
                 }
                 Section {
-                    TextField("例: 水面のゆらぎ", text: $prompt, axis: .vertical)
+                    Picker("書き方", selection: $mode) {
+                        Text("平面").tag(ShaderMode.body)
+                        Text("立体").tag(ShaderMode.solid)
+                    }
+                    .pickerStyle(.segmented)
+                    TextField(mode == .solid ? "例: 溶け合う球" : "例: 水面のゆらぎ", text: $prompt, axis: .vertical)
                         .lineLimit(1...3)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
-                            ForEach(Self.examples, id: \.self) { example in
+                            ForEach(mode == .solid ? Self.solidExamples : Self.examples, id: \.self) { example in
                                 Button(example) { prompt = example }
                                     .buttonStyle(.bordered)
                             }
@@ -100,10 +108,11 @@ struct AIShaderView: View {
         defer { isWorking = false }
         let designer = ShaderDesigner(writer: writer)
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mode = mode
         do {
             // 読み込みと重さの確認は GPU を待つので、画面を止めないよう別のスレッドで行う
             result = try await Task.detached(priority: .userInitiated) {
-                try await designer.design(text) { number in
+                try await designer.design(text, mode: mode) { number in
                     await MainActor.run { attempt = number }
                 }
             }.value

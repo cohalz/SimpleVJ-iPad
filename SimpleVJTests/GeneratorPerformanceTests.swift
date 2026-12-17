@@ -70,6 +70,18 @@ struct GeneratorPerformanceTests {
         expectFast(result)
     }
 
+    @Test("立体の見本の重さ（デッキ A だけ）", arguments: ShaderPresets.all)
+    func shaderPreset(spec: ShaderSpec) async throws {
+        for resolution in [ProcessingResolution.hd1080, .hd720] {
+            var state = PipelineState()
+            state.resolution = resolution
+            state.deckA = try await ShaderSource.open(spec, maxLongSide: resolution.size.width)
+            let result = try measure(state, frames: 60)
+            print(String(format: "[計測] %@ %@: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, spec.name, result.average, result.worst))
+            expectFast(result)
+        }
+    }
+
     @Test("いちばん重い組み合わせ（A・B を半分ずつ混ぜ、オーバーレイにも重ねる）", arguments: ProcessingResolution.allCases)
     func heaviest(resolution: ProcessingResolution) throws {
         var state = PipelineState()
