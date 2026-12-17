@@ -42,7 +42,8 @@ struct AIDeviceTests {
             print("[AI] 使えない: \(writer.availability())")
             return
         }
-        for prompt in ["水面のゆらぎ", "ネオンの波", "宇宙の渦", "オーロラ", "拍で広がる輪", "万華鏡"] {
+        // 揺らぎがあるので、同じ言い方を 2 回ずつ試す
+        for prompt in ["水面のゆらぎ", "ネオンの波", "宇宙の渦", "オーロラ", "拍で広がる輪", "万華鏡"].flatMap({ [$0, $0] }) {
             let start = Date()
             let attempts = OSAllocatedUnfairLock(initialState: 0)
             do {

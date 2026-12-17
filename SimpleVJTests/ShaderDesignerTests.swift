@@ -130,3 +130,74 @@ struct ShaderLibraryTests {
         }
     }
 }
+
+struct ShaderCodeFixTests {
+    private func compiles(_ code: String) -> Bool {
+        (try? ShaderCompiler.shared.pipeline(for: ShaderCodeCleaner.clean(code))) != nil
+    }
+
+    @Test("部品と同じ名前の変数は「名前_v」に付け替え、部品の呼び出しはそのまま残す")
+    func renamesShadowingVariables() {
+        let code = "float glow = 0.2;\nfloat d = sdCircle(p, glow);\nreturn c1 * glow(d, 0.05) + float3(glow);"
+        let fixed = ShaderCodeCleaner.clean(code)
+        #expect(fixed.contains("float glow_v = 0.2;"))
+        #expect(fixed.contains("sdCircle(p, glow_v)"))
+        #expect(fixed.contains("glow(d, 0.05)"))
+        #expect(fixed.contains("float3(glow_v)"))
+        #expect(!compilesRaw(code), "直す前は読み込めない")
+        #expect(compiles(code), "直したあとは読み込める")
+    }
+
+    @Test("Metal の関数と同じ名前の変数（length など）も付け替える")
+    func renamesBuiltinShadowing() {
+        let code = "float length = length(p); return float3(length);"
+        #expect(compiles(code))
+    }
+
+    @Test("渡される値（beat・pulse など）を宣言し直していたら、入れ直す形にする")
+    func redeclaredParameters() {
+        let code = "float beat = sin(t);\nfloat pulse = beat * 0.5;\nfloat3 c1 = float3(1.0);\nreturn c1 * (length(p) + pulse);"
+        #expect(!compilesRaw(code), "直す前は読み込めない")
+        let fixed = ShaderCodeCleaner.clean(code)
+        #expect(fixed.contains("beat = sin(t);") && !fixed.contains("float beat"))
+        #expect(compiles(code), "直したあとは読み込める")
+        #expect(ShaderCodeCleaner.clean("float beats = 1.0; return float3(beats);").contains("float beats"), "似た名前の変数はそのまま")
+    }
+
+    @Test("呼び出していない名前の変数は付け替えない")
+    func keepsOtherVariables() {
+        let code = "float r = length(p);\nreturn float3(r);"
+        #expect(ShaderCodeCleaner.clean(code) == code)
+    }
+
+    @Test("; のない return と、最後の文に ; を補う")
+    func addsSemicolons() {
+        #expect(compiles("float r = length(p);\nreturn float3(r)"))
+        #expect(compiles("float r = length(p);\nreturn mix(c1, c2, r)\n"))
+        #expect(ShaderCodeCleaner.clean("return c1") == "return c1;")
+    }
+
+    @Test("1 行に詰めた文を ; ごとに改行する。for の中では改行しない")
+    func splitsStatements() {
+        let fixed = ShaderCodeCleaner.clean("float v = 0.0; for (int i = 0; i < 4; i++) { v += 0.1; } return float3(v);")
+        #expect(fixed.contains("for (int i = 0; i < 4; i++)"))
+        #expect(fixed.components(separatedBy: "\n").count >= 3)
+        #expect(compiles(fixed))
+    }
+
+    @Test("書き直しに失敗したとき、前の映像が残っていることを添える")
+    func failureMessage() {
+        #expect(AIShaderView.failureMessage("だめでした", previous: nil) == "だめでした")
+        let message = AIShaderView.failureMessage("だめでした", previous: ShaderSpec.samples[0])
+        #expect(message.contains("だめでした") && message.contains("「脈打つ輪」はそのまま残っています"))
+    }
+
+    @Test("見本のプログラムは、直しても変わらず読み込める", arguments: ShaderSpec.samples)
+    func samplesUnchanged(spec: ShaderSpec) {
+        #expect(compiles(spec.code))
+    }
+
+    private func compilesRaw(_ code: String) -> Bool {
+        (try? ShaderCompiler.shared.pipeline(for: code)) != nil
+    }
+}

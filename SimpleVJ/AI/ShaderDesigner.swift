@@ -59,7 +59,8 @@ struct ShaderDesigner: Sendable {
         for number in 1...Self.maxAttempts {
             await attempt(number)
             let draft = try await writer.write(request)
-            let spec = ShaderSpec(name: draft.name, code: draft.code, primary: draft.primary, secondary: draft.secondary)
+            // くり返しやすい間違いは、読み込む前にアプリが直す
+            let spec = ShaderSpec(name: draft.name, code: ShaderCodeCleaner.clean(draft.code), primary: draft.primary, secondary: draft.secondary)
             do {
                 try check(spec)
                 return spec
@@ -192,7 +193,8 @@ struct ShaderIdea {
     var code: String
 }
 
-/// AI が書いたプログラムの余計な部分を取り除く
+/// AI が書いたプログラムの余計な部分を取り除き、小さな言語モデルがくり返しやすい間違いを機械的に直す。
+/// （エラーを見せて書き直させても、同じ間違いをくり返すことが実機で分かったため）
 enum ShaderCodeCleaner {
     static func clean(_ code: String) -> String {
         var text = code.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -208,6 +210,80 @@ enum ShaderCodeCleaner {
            let lastBrace = text.range(of: "}", options: .backwards), lastBrace.lowerBound > declaration.upperBound {
             text = String(text[declaration.upperBound..<lastBrace.lowerBound])
         }
+        text = splitStatements(text)
+        text = addMissingSemicolons(text)
+        text = assignInsteadOfRedeclaring(text)
+        text = renameShadowingVariables(text)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// shade に渡される値（p・t・beat・pulse・c1・c2）を「float beat = ...」のように宣言し直すと読み込めないので、
+    /// 宣言を取って、渡された値に入れ直す形（beat = ...）にする
+    static func assignInsteadOfRedeclaring(_ code: String) -> String {
+        code.replacingOccurrences(
+            of: #"\b(?:float[234]?|half[234]?|int[234]?)\s+(p|t|beat|pulse|c1|c2)\s*="#,
+            with: "$1 =",
+            options: .regularExpression
+        )
+    }
+
+    /// 1 行に詰めて書いた文を、; ごとに改行する（エラーの行番号を意味のあるものにするため）。
+    /// for (...;...;...) の中の ; では改行しない
+    static func splitStatements(_ code: String) -> String {
+        var result = ""
+        var depth = 0
+        var index = code.startIndex
+        while index < code.endIndex {
+            let character = code[index]
+            result.append(character)
+            switch character {
+            case "(": depth += 1
+            case ")": depth = max(depth - 1, 0)
+            case ";" where depth == 0:
+                // 後ろの空白を飛ばし、すでに改行があればそのまま
+                var next = code.index(after: index)
+                while next < code.endIndex, code[next] == " " || code[next] == "\t" { next = code.index(after: next) }
+                if next < code.endIndex, code[next] != "\n" {
+                    result.append("\n")
+                    index = next
+                    continue
+                }
+            default: break
+            }
+            index = code.index(after: index)
+        }
+        return result
+    }
+
+    /// ; を付け忘れた return の行と、最後の文に ; を補う
+    static func addMissingSemicolons(_ code: String) -> String {
+        var lines = code.components(separatedBy: "\n").map { line -> String in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("return"), !trimmed.hasSuffix(";"), !trimmed.hasSuffix("{") else { return line }
+            return line.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) + ";"
+        }
+        if let lastIndex = lines.lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+            let trimmed = lines[lastIndex].trimmingCharacters(in: .whitespaces)
+            if !trimmed.hasSuffix(";"), !trimmed.hasSuffix("}") { lines[lastIndex] += ";" }
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// 関数と同じ名前の変数（float glow = ...; のあとに glow(...) を呼ぶ、など）があれば、
+    /// 変数のほうを「名前_v」に付け替える。関数の呼び出し（名前の直後が「(」）はそのまま残す
+    static func renameShadowingVariables(_ code: String) -> String {
+        let declaration = try? NSRegularExpression(pattern: #"\b(?:float[234]?|half[234]?|int[234]?|bool)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:=|;)"#)
+        let range = NSRange(code.startIndex..., in: code)
+        let names = Set((declaration?.matches(in: code, range: range) ?? []).compactMap { match in
+            Range(match.range(at: 1), in: code).map { String(code[$0]) }
+        })
+        var text = code
+        for name in names.sorted() {
+            // その名前を関数として呼んでいなければ、付け替えなくてよい
+            guard text.range(of: #"\b\#(name)\s*\("#, options: .regularExpression) != nil else { continue }
+            guard let variable = try? NSRegularExpression(pattern: #"\b\#(name)\b(?!\s*\()"#) else { continue }
+            text = variable.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "\(name)_v")
+        }
+        return text
     }
 }

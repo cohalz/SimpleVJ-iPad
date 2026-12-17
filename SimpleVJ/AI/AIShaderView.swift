@@ -60,7 +60,7 @@ struct AIShaderView: View {
                     }
                 }
                 if let result {
-                    Section("できた映像: \(result.name)") {
+                    Section(errorMessage == nil ? "できた映像: \(result.name)" : "前にできた映像: \(result.name)") {
                         ShaderPreview(spec: result)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                         DisclosureGroup("プログラムを見る", isExpanded: $showsCode) {
@@ -108,8 +108,17 @@ struct AIShaderView: View {
                 }
             }.value
         } catch {
-            errorMessage = (error as? LocalizedError)?.errorDescription ?? AIDesignError.couldNotDesign.errorDescription
+            let message = (error as? LocalizedError)?.errorDescription ?? AIDesignError.couldNotDesign.errorDescription ?? ""
+            errorMessage = Self.failureMessage(message, previous: result)
         }
+    }
+}
+
+extension AIShaderView {
+    /// 書き直しに失敗したときの文。前にできた映像があれば、残っていることを添える（どちらが今の結果か迷わないように）
+    nonisolated static func failureMessage(_ message: String, previous: ShaderSpec?) -> String {
+        guard let previous else { return message }
+        return message + "\n\n前にできた映像「\(previous.name)」はそのまま残っています。下の見本の映像を、ライブラリに追加できます。"
     }
 }
 
