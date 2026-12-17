@@ -12,13 +12,24 @@ private struct WhiteSquareOverlay: FrameSource {
     }
 }
 
+/// 左下の角が (x, y) にある 100×100 の白い四角。まわりは透明
+private struct SquareAt: FrameSource {
+    let x: CGFloat
+    let y: CGFloat
+    func frame(at time: TimeInterval) -> CIImage? {
+        CIImage(color: CIColor(red: 1, green: 1, blue: 1))
+            .cropped(to: CGRect(x: x, y: y, width: 100, height: 100))
+            .composited(over: CIImage.clear.cropped(to: CGRect(x: 0, y: 0, width: 1280, height: 720)))
+    }
+}
+
 struct OverlayCompositorTests {
     private let red = SolidSource(color: CIColor(red: 1, green: 0, blue: 0))
 
     private func state() -> PipelineState {
         var state = PipelineState()
         state.deckA = red
-        state.overlay = WhiteSquareOverlay()
+        state.overlays[0].source = WhiteSquareOverlay()
         return state
     }
 
@@ -32,32 +43,61 @@ struct OverlayCompositorTests {
     @Test("非表示や不透明度 0 のときは重ねない")
     func hidden() {
         var hidden = state()
-        hidden.overlayVisible = false
+        hidden.overlays[0].visible = false
         #expect(isClose(pixel(Compositor.compose(hidden, time: 0), x: 640, y: 360), (255, 0, 0)))
 
         var transparent = state()
-        transparent.overlayOpacity = 0
+        transparent.overlays[0].opacity = 0
         #expect(isClose(pixel(Compositor.compose(transparent, time: 0), x: 640, y: 360), (255, 0, 0)))
     }
 
     @Test("不透明度 50% なら、下の映像と半々に混ざる")
     func halfOpacity() {
         var half = state()
-        half.overlayOpacity = 0.5
+        half.overlays[0].opacity = 0.5
         let center = pixel(Compositor.compose(half, time: 0), x: 640, y: 360)
         #expect(isClose(center, (255, 128, 128), tolerance: 4), "\(center)")
+    }
+
+    @Test("レイヤーは 1 → 2 → 3 の順に重なり、後のレイヤーが上に来る")
+    func layerOrder() {
+        var state = PipelineState()
+        state.deckA = red
+        state.overlays[0].source = SolidSource(color: CIColor(red: 0, green: 1, blue: 0))
+        state.overlays[1].source = WhiteSquareOverlay()
+        let output = Compositor.compose(state, time: 0)
+        #expect(isClose(pixel(output, x: 640, y: 360), (255, 255, 255)), "真ん中はレイヤー 2 の白")
+        #expect(isClose(pixel(output, x: 50, y: 50), (0, 255, 0)), "まわりはレイヤー 1 の緑")
+
+        state.overlays[2].source = SolidSource(color: CIColor(red: 0, green: 0, blue: 1))
+        #expect(isClose(pixel(Compositor.compose(state, time: 0), x: 640, y: 360), (0, 0, 255)), "レイヤー 3 がいちばん上")
+        state.overlays[2].visible = false
+        #expect(isClose(pixel(Compositor.compose(state, time: 0), x: 640, y: 360), (255, 255, 255)), "隠したレイヤーは描かない")
+    }
+
+    @Test("レイヤーのエフェクトは、そのレイヤーだけにかかる")
+    func layerEffectsAreSeparate() {
+        var state = PipelineState()
+        state.deckA = red
+        state.overlays[0].source = WhiteSquareOverlay()
+        state.overlays[1].source = SquareAt(x: 100, y: 100)
+        state.overlays[1].effects = [ConfiguredEffect(kind: .invert, parameters: EffectKind.invert.defaultParameters)]
+        let output = Compositor.compose(state, time: 0)
+        #expect(isClose(pixel(output, x: 640, y: 360), (255, 255, 255)), "レイヤー 1 の白は反転しない")
+        #expect(isClose(pixel(output, x: 150, y: 150), (0, 0, 0)), "レイヤー 2 の白だけが反転して黒")
+        #expect(isClose(pixel(output, x: 1200, y: 650), (255, 0, 0)), "下の赤はそのまま")
     }
 
     @Test("オーバーレイのエフェクトはオーバーレイだけにかかり、下の映像には効かない")
     func overlayEffectsOnlyAffectOverlay() {
         var state = state()
-        state.overlayEffects = [ReplaceColorEffect(color: CIColor(red: 0, green: 1, blue: 0))]
+        state.overlays[0].effects = [ReplaceColorEffect(color: CIColor(red: 0, green: 1, blue: 0))]
         // 透明な部分も含めて置き換えるエフェクトなので、オーバーレイ全体が緑になる
         let output = Compositor.compose(state, time: 0)
         #expect(isClose(pixel(output, x: 640, y: 360), (0, 255, 0)))
 
         var invert = self.state()
-        invert.overlayEffects = [ConfiguredEffect(kind: .invert, parameters: EffectKind.invert.defaultParameters)]
+        invert.overlays[0].effects = [ConfiguredEffect(kind: .invert, parameters: EffectKind.invert.defaultParameters)]
         let inverted = Compositor.compose(invert, time: 0)
         #expect(isClose(pixel(inverted, x: 640, y: 360), (0, 0, 0)), "白い四角だけが反転して黒")
         #expect(isClose(pixel(inverted, x: 50, y: 50), (255, 0, 0)), "下の赤は反転しない（透明な部分が白くならない）")
@@ -137,8 +177,8 @@ struct BeatEffectTests {
     func strobeHiddenIsTransparent() {
         var state = PipelineState()
         state.deckA = SolidSource(color: CIColor(red: 1, green: 0, blue: 0))
-        state.overlay = WhiteSquareOverlay()
-        state.overlayEffects = [ConfiguredEffect(kind: .bpmStrobe, parameters: EffectKind.bpmStrobe.defaultParameters)]
+        state.overlays[0].source = WhiteSquareOverlay()
+        state.overlays[0].effects = [ConfiguredEffect(kind: .bpmStrobe, parameters: EffectKind.bpmStrobe.defaultParameters)]
 
         state.currentBeat = 2.1
         #expect(isClose(pixel(Compositor.compose(state, time: 0), x: 640, y: 360), (255, 255, 255)), "表示中")
@@ -182,7 +222,7 @@ struct OverlayControllerTests {
         await overlay.load(item, url: URL(filePath: "/dev/null"))
 
         #expect(overlay.item == item)
-        let frame = try #require(renderer.currentState.overlay?.frame(at: 0))
+        let frame = try #require(renderer.currentState.overlays[0].source?.frame(at: 0))
         #expect(pixel(frame, x: 5, y: 5)[3] == 0, "四隅は透明")
     }
 
@@ -191,9 +231,9 @@ struct OverlayControllerTests {
         let renderer = try #require(Renderer())
         let overlay = OverlayController(renderer: renderer)
         overlay.isVisible = false
-        #expect(renderer.currentState.overlayVisible == false)
+        #expect(renderer.currentState.overlays[0].visible == false)
         overlay.opacity = 0.3
-        #expect(renderer.currentState.overlayOpacity == 0.3)
+        #expect(renderer.currentState.overlays[0].opacity == 0.3)
         overlay.opacity = 4
         #expect(overlay.opacity == 1)
     }
@@ -214,7 +254,7 @@ struct OverlayControllerTests {
         overlay.eject()
         #expect(video.isReleased)
         #expect(overlay.item == nil)
-        #expect(renderer.currentState.overlay == nil)
+        #expect(renderer.currentState.overlays[0].source == nil)
     }
 
     @Test("ライブラリから消す素材を使っていたら外し、直した文字は読み込み直す")
@@ -234,12 +274,66 @@ struct OverlayControllerTests {
         #expect(overlay.item == nil)
     }
 
-    @Test("エフェクトの対象「オーバーレイ」のチェーンが、オーバーレイの欄に入る")
+    @Test("エフェクトの対象「レイヤー N」のチェーンは、そのレイヤーの欄にだけ入る")
     func overlayEffectTarget() throws {
         let renderer = try #require(Renderer())
         let effects = EffectsController(renderer: renderer)
-        effects.add(.bpmBump, to: .overlay)
-        #expect(renderer.currentState.overlayEffects.count == 1)
+        effects.add(.bpmBump, to: .overlay2)
+        #expect(renderer.currentState.overlays[1].effects.count == 1)
+        #expect(renderer.currentState.overlays[0].effects.isEmpty)
+        #expect(renderer.currentState.overlays[2].effects.isEmpty)
         #expect(renderer.currentState.masterEffects.isEmpty)
+    }
+
+    @Test("レイヤーの番号とエフェクトの対象が対応する")
+    func effectTargetMapping() {
+        #expect(EffectTarget.overlay(0) == .overlay1)
+        #expect(EffectTarget.overlay(1) == .overlay2)
+        #expect(EffectTarget.overlay(2) == .overlay3)
+        #expect(EffectTarget.overlay3.overlayLayer == 2)
+        #expect(EffectTarget.master.overlayLayer == nil)
+        #expect(EffectTarget.allCases.map(\.displayName) == ["デッキ A", "デッキ B", "レイヤー 1", "レイヤー 2", "レイヤー 3", "マスター"])
+    }
+
+    @Test("レイヤーごとの操作は、そのレイヤーの欄にだけ伝わる")
+    func layerControllerWritesOwnLayer() throws {
+        let renderer = try #require(Renderer())
+        let overlays = OverlayLayers(renderer: renderer)
+        #expect(overlays.layers.count == 3)
+        overlays.layer(2).isVisible = false
+        overlays.layer(1).opacity = 0.4
+        #expect(renderer.currentState.overlays.map(\.visible) == [true, true, false])
+        #expect(renderer.currentState.overlays.map(\.opacity) == [1, 0.4, 1])
+    }
+
+    @Test("3 枚のレイヤーへ読み込み、消す素材・直した素材はすべてのレイヤーで扱う")
+    func layersLoadEjectReload() async throws {
+        let renderer = try #require(Renderer())
+        let overlays = OverlayLayers(renderer: renderer)
+        var name = textItem("DJ")
+        let logo = textItem("LOGO")
+        await overlays.load(name, url: URL(filePath: "/dev/null"), into: 1)
+        await overlays.load(logo, url: URL(filePath: "/dev/null"), into: 0)
+        await overlays.load(name, url: URL(filePath: "/dev/null"), into: 2)
+        #expect(overlays.layers.map { $0.item?.text?.text } == ["LOGO", "DJ", "DJ"])
+        #expect(renderer.currentState.overlays.allSatisfy { $0.source != nil })
+
+        name.text = TextSpec(text: "DJ NEW")
+        await overlays.reload(using: name, url: URL(filePath: "/dev/null"))
+        #expect(overlays.layers.map { $0.item?.text?.text } == ["LOGO", "DJ NEW", "DJ NEW"])
+
+        overlays.ejectIfUsing(name)
+        #expect(overlays.layers.map { $0.item?.text?.text } == ["LOGO", nil, nil])
+        #expect(renderer.currentState.overlays.map { $0.source == nil } == [false, true, true])
+    }
+
+    @Test("選んでいるレイヤーは 0〜2 に丸める")
+    func selectedClamped() {
+        let overlays = OverlayLayers(renderer: nil)
+        overlays.selected = 5
+        #expect(overlays.selected == 2)
+        overlays.selected = -1
+        #expect(overlays.selected == 0)
+        #expect(overlays.layer(9) === overlays.layers[2])
     }
 }

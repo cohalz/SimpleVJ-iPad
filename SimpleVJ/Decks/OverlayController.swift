@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import Observation
 
-/// オーバーレイ（A/B を混ぜた映像の上に重ねる 1 枚）への読み込み・表示 / 非表示・不透明度・取り出しを受け持つ。
+/// オーバーレイのレイヤー 1 枚（A/B を混ぜた映像の上に重ねる 1 枚）への読み込み・表示 / 非表示・不透明度・取り出しを受け持つ。
 /// 文字の素材は背景を透明にして読み込むので、文字だけが映像の上に乗る。
 @MainActor
 @Observable
@@ -12,7 +12,7 @@ final class OverlayController {
     var errorMessage: String?
 
     var isVisible = true {
-        didSet { renderer?.updateState { [isVisible] in $0.overlayVisible = isVisible } }
+        didSet { updateLayer { [isVisible] in $0.visible = isVisible } }
     }
 
     /// 不透明度（0〜1）
@@ -20,12 +20,14 @@ final class OverlayController {
         didSet {
             let clamped = min(max(opacity.isFinite ? opacity : 1, 0), 1)
             if clamped != opacity { opacity = clamped }
-            renderer?.updateState { [opacity] in $0.overlayOpacity = opacity }
+            updateLayer { [opacity] in $0.opacity = opacity }
         }
     }
 
     typealias SourceOpener = @MainActor (MediaItem, URL, CGFloat) async throws -> any FrameSource
 
+    /// 受け持つレイヤーの番号（0 始まり）
+    let layer: Int
     @ObservationIgnored private let renderer: Renderer?
     @ObservationIgnored private let openSource: SourceOpener
     @ObservationIgnored private var video: VideoSource?
@@ -35,9 +37,11 @@ final class OverlayController {
 
     init(
         renderer: Renderer?,
+        layer: Int = 0,
         openSource: @escaping SourceOpener = { try await DeckController.openSource($0, url: $1, maxLongSide: $2, transparentText: true) }
     ) {
         self.renderer = renderer
+        self.layer = min(max(layer, 0), OverlayLayer.count - 1)
         self.openSource = openSource
     }
 
@@ -72,7 +76,7 @@ final class OverlayController {
             self.video = video
             if isActive { video.play() }
         }
-        renderer?.updateState { $0.overlay = source }
+        updateLayer { $0.source = source }
         self.item = item
         loadedURL = url
         isLoading = false
@@ -81,7 +85,7 @@ final class OverlayController {
     func eject() {
         loadGeneration += 1
         releaseVideo()
-        renderer?.updateState { $0.overlay = nil }
+        updateLayer { $0.source = nil }
         item = nil
         loadedURL = nil
         isLoading = false
@@ -126,8 +130,84 @@ final class OverlayController {
         return max(size.width, size.height)
     }
 
+    /// 受け持つレイヤーの描画の状態を書き換える
+    private func updateLayer(_ change: @escaping @Sendable (inout OverlayLayer) -> Void) {
+        let layer = layer
+        renderer?.updateState { state in
+            guard state.overlays.indices.contains(layer) else { return }
+            change(&state.overlays[layer])
+        }
+    }
+
     private func releaseVideo() {
         video?.release()
         video = nil
+    }
+}
+
+/// オーバーレイのレイヤー 3 枚をまとめて持つ。画面で操作するレイヤー（選んでいるレイヤー）も覚える。
+@MainActor
+@Observable
+final class OverlayLayers {
+    let layers: [OverlayController]
+    /// 表示 / 非表示・不透明度・取り出しを操作するレイヤー（0 始まり）
+    var selected = 0 {
+        didSet {
+            let clamped = min(max(selected, 0), layers.count - 1)
+            if clamped != selected { selected = clamped }
+        }
+    }
+
+    init(renderer: Renderer?, openSource: OverlayController.SourceOpener? = nil) {
+        layers = (0..<OverlayLayer.count).map { index in
+            if let openSource {
+                OverlayController(renderer: renderer, layer: index, openSource: openSource)
+            } else {
+                OverlayController(renderer: renderer, layer: index)
+            }
+        }
+    }
+
+    /// 番号のレイヤー。範囲の外なら端のレイヤーにする
+    func layer(_ index: Int) -> OverlayController {
+        layers[min(max(index, 0), layers.count - 1)]
+    }
+
+    var current: OverlayController { layer(selected) }
+
+    /// どれかのレイヤーで出たエラー
+    var errorMessage: String? {
+        layers.lazy.compactMap(\.errorMessage).first
+    }
+
+    func clearErrors() {
+        for layer in layers { layer.errorMessage = nil }
+    }
+
+    func load(_ item: MediaItem, url: URL, into index: Int) async {
+        await layer(index).load(item, url: url)
+    }
+
+    /// ライブラリから消す素材を使っているレイヤーから外す
+    func ejectIfUsing(_ item: MediaItem) {
+        for layer in layers { layer.ejectIfUsing(item) }
+    }
+
+    /// 直した素材を使っているレイヤーで読み込み直す
+    func reload(using item: MediaItem, url: URL) async {
+        for layer in layers { await layer.reload(using: item, url: url) }
+    }
+
+    /// 処理解像度を変えたときに、すべてのレイヤーを読み込み直す
+    func reloadAll() async {
+        for layer in layers { await layer.reloadAll() }
+    }
+
+    func pauseAll() {
+        for layer in layers { layer.pauseAll() }
+    }
+
+    func resumeAll() {
+        for layer in layers { layer.resumeAll() }
     }
 }

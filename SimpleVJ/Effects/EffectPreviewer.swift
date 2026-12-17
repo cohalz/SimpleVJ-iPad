@@ -41,26 +41,24 @@ enum EffectPreviewer {
             preview.deckB = state.deckB
             preview.crossfade = 1
             hasSource = state.deckB?.frame(at: hostTime) != nil
-        case .overlay:
+        case .overlay1, .overlay2, .overlay3:
             // オーバーレイは透明な部分を残したまま返す（黒に重ねるのはエフェクトをかけたあと。
             // 先に黒へ重ねると、反転などで背景まで変わって本番と見た目が違ってしまう）
-            guard let frame = state.overlay?.frame(at: hostTime) else {
+            let layer = target.overlayLayer ?? 0
+            guard state.overlays.indices.contains(layer), let frame = state.overlays[layer].source?.frame(at: hostTime) else {
                 return colorBars(size: preview.resolution.size)
             }
             return ImageFitting.fitted(frame, into: preview.resolution.size, mode: .fill, background: nil)
         case .master:
-            // マスターに足すエフェクトは、デッキのエフェクトをかけて混ぜ、オーバーレイを重ねたあとにかかる
+            // マスターに足すエフェクトは、デッキのエフェクトをかけて混ぜ、オーバーレイのレイヤーを重ねたあとにかかる
             preview.deckA = state.deckA
             preview.deckB = state.deckB
             preview.deckAEffects = state.deckAEffects
             preview.deckBEffects = state.deckBEffects
             preview.crossfade = state.effectiveCrossfade(at: hostTime)
-            preview.overlay = state.overlay
-            preview.overlayEffects = state.overlayEffects
-            preview.overlayVisible = state.overlayVisible
-            preview.overlayOpacity = state.overlayOpacity
+            preview.overlays = state.overlays
             hasSource = state.deckA?.frame(at: hostTime) != nil || state.deckB?.frame(at: hostTime) != nil
-                || state.overlay?.frame(at: hostTime) != nil
+                || state.overlays.contains { $0.source?.frame(at: hostTime) != nil }
         }
         guard hasSource else { return colorBars(size: preview.resolution.size) }
         return Compositor.compose(preview, time: 0)

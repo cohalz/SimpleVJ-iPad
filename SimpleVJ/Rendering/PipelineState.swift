@@ -43,6 +43,18 @@ extension ImageEffect {
     }
 }
 
+/// オーバーレイの 1 枚分。素材・その素材だけにかけるエフェクト・表示 / 非表示・不透明度を持つ。
+struct OverlayLayer: Sendable {
+    /// レイヤーの枚数
+    static let count = 3
+
+    var source: (any FrameSource)?
+    var effects: [any ImageEffect] = []
+    var visible = true
+    /// 不透明度（0〜1）
+    var opacity: Double = 1
+}
+
 /// 1 フレームを描くのに必要な状態。UI が書き換え、レンダースレッドが毎フレーム写しを取って使う。
 struct PipelineState: Sendable {
     var resolution: ProcessingResolution = .hd720
@@ -61,12 +73,8 @@ struct PipelineState: Sendable {
     /// このフレームの拍の位置。レンダースレッドがフレームごとに beatClock から求めて入れる
     var currentBeat: Double?
 
-    /// オーバーレイ（A/B を混ぜた映像の上に重ねる 1 枚）
-    var overlay: (any FrameSource)?
-    var overlayEffects: [any ImageEffect] = []
-    var overlayVisible = true
-    /// オーバーレイの不透明度（0〜1）
-    var overlayOpacity: Double = 1
+    /// オーバーレイのレイヤー（A/B を混ぜた映像の上に、1 → 2 → 3 の順に重ねる）
+    var overlays: [OverlayLayer] = Array(repeating: OverlayLayer(), count: OverlayLayer.count)
 
     /// `hostTime`（CACurrentMediaTime）に描くときのクロスフェーダーの値
     func effectiveCrossfade(at hostTime: TimeInterval) -> Double {

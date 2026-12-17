@@ -81,7 +81,9 @@ struct ConfiguredEffect: ImageEffect {
 enum EffectTarget: String, CaseIterable, Identifiable, Sendable {
     case deckA
     case deckB
-    case overlay
+    case overlay1
+    case overlay2
+    case overlay3
     case master
 
     var id: String { rawValue }
@@ -90,8 +92,29 @@ enum EffectTarget: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .deckA: "デッキ A"
         case .deckB: "デッキ B"
-        case .overlay: "オーバーレイ"
+        case .overlay1: "レイヤー 1"
+        case .overlay2: "レイヤー 2"
+        case .overlay3: "レイヤー 3"
         case .master: "マスター"
+        }
+    }
+
+    /// オーバーレイのレイヤーなら、その番号（0 始まり）
+    var overlayLayer: Int? {
+        switch self {
+        case .overlay1: 0
+        case .overlay2: 1
+        case .overlay3: 2
+        case .deckA, .deckB, .master: nil
+        }
+    }
+
+    /// オーバーレイのレイヤー（0 始まり）を対象にする
+    static func overlay(_ layer: Int) -> EffectTarget {
+        switch layer {
+        case 1: .overlay2
+        case 2: .overlay3
+        default: .overlay1
         }
     }
 }
@@ -167,7 +190,10 @@ final class EffectsController {
             switch target {
             case .deckA: state.deckAEffects = effects
             case .deckB: state.deckBEffects = effects
-            case .overlay: state.overlayEffects = effects
+            case .overlay1, .overlay2, .overlay3:
+                if let layer = target.overlayLayer, state.overlays.indices.contains(layer) {
+                    state.overlays[layer].effects = effects
+                }
             case .master: state.masterEffects = effects
             }
         }

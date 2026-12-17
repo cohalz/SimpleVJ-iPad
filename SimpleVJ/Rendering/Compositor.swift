@@ -1,7 +1,7 @@
 import CoreImage
 import CoreImage.CIFilterBuiltins
 
-/// デッキ A/B → デッキごとのエフェクト → ミックス → オーバーレイ（とそのエフェクト）を重ねる
+/// デッキ A/B → デッキごとのエフェクト → ミックス → オーバーレイのレイヤー 1〜3（とそれぞれのエフェクト）を重ねる
 /// → マスターエフェクト → 明るさ、の順に 1 フレーム分の CIImage を組み立てる。
 /// 実際の描画（GPU の処理）は Renderer が行う。
 enum Compositor {
@@ -15,8 +15,10 @@ enum Compositor {
         let b = deckImage(state.deckB, effects: state.deckBEffects, canvas: canvas, time: time, context: context) ?? black
 
         var output = mix(a, b, crossfade: state.crossfade)
-        if let overlay = overlayImage(state, canvas: canvas, time: time, context: context) {
-            output = overlay.composited(over: output)
+        for layer in state.overlays {
+            if let overlay = overlayImage(layer, canvas: canvas, time: time, context: context) {
+                output = overlay.composited(over: output)
+            }
         }
         output = applyEffects(state.masterEffects, to: output, canvas: canvas, context: context)
         output = applyBrightness(state.masterBrightness, to: output)
@@ -36,18 +38,18 @@ enum Compositor {
         return applyEffects(effects, to: fitted, canvas: canvas, context: context)
     }
 
-    /// オーバーレイを処理解像度に収め（透明な部分は透明のまま）、エフェクトと不透明度をかける。
+    /// オーバーレイの 1 枚を処理解像度に収め（透明な部分は透明のまま）、そのレイヤーのエフェクトと不透明度をかける。
     /// 非表示・空・不透明度 0 のときは nil。
     private static func overlayImage(
-        _ state: PipelineState,
+        _ layer: OverlayLayer,
         canvas: CGRect,
         time: TimeInterval,
         context: EffectContext
     ) -> CIImage? {
-        let opacity = min(max(state.overlayOpacity, 0), 1)
-        guard state.overlayVisible, opacity > 0, let frame = state.overlay?.frame(at: time, beat: context.beat) else { return nil }
+        let opacity = min(max(layer.opacity.isFinite ? layer.opacity : 1, 0), 1)
+        guard layer.visible, opacity > 0, let frame = layer.source?.frame(at: time, beat: context.beat) else { return nil }
         let fitted = ImageFitting.fitted(frame, into: canvas.size, mode: .fill, background: nil)
-        let effected = applyEffects(state.overlayEffects, to: fitted, canvas: canvas, context: context)
+        let effected = applyEffects(layer.effects, to: fitted, canvas: canvas, context: context)
         guard opacity < 1 else { return effected }
         let filter = CIFilter.colorMatrix()
         filter.inputImage = effected

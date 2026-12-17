@@ -126,8 +126,8 @@ struct LogoBounceTests {
     func overlayShowsDeckBehind() {
         var state = PipelineState()
         state.deckA = SolidSource(color: CIColor(red: 0, green: 0, blue: 1))
-        state.overlay = SolidSource(color: CIColor(red: 1, green: 1, blue: 1), size: CGSize(width: 1280, height: 720))
-        state.overlayEffects = [ConfiguredEffect(kind: .logoBounce, parameters: EffectParameters(x: 0, y: 0, z: 0))]
+        state.overlays[0].source = SolidSource(color: CIColor(red: 1, green: 1, blue: 1), size: CGSize(width: 1280, height: 720))
+        state.overlays[0].effects = [ConfiguredEffect(kind: .logoBounce, parameters: EffectParameters(x: 0, y: 0, z: 0))]
         let output = Compositor.compose(state, time: 0)
 
         let layout = EffectKind.logoBounceLayout(time: 0, canvas: canvas, size: 0, speed: 0)

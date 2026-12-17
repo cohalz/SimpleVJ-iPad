@@ -6,7 +6,7 @@ import SwiftUI
 struct LibraryView: View {
     let store: LibraryStore
     let decks: DeckController
-    let overlay: OverlayController
+    let overlay: OverlayLayers
     @State private var pickerSelection: [PhotosPickerItem] = []
     /// 開いている文字の編集画面
     @State private var textEditing: TextEditing?
@@ -52,10 +52,12 @@ struct LibraryView: View {
                                             Label("デッキ \(deck.rawValue) に読み込む", systemImage: "play.rectangle")
                                         }
                                     }
-                                    Button {
-                                        Task { await overlay.load(item, url: store.url(for: item)) }
-                                    } label: {
-                                        Label("オーバーレイに読み込む", systemImage: "square.2.layers.3d.top.filled")
+                                    ForEach(0..<OverlayLayer.count, id: \.self) { layer in
+                                        Button {
+                                            Task { await overlay.load(item, url: store.url(for: item), into: layer) }
+                                        } label: {
+                                            Label("レイヤー \(layer + 1) に読み込む", systemImage: "square.2.layers.3d.top.filled")
+                                        }
                                     }
                                     if item.kind == .text {
                                         Button {

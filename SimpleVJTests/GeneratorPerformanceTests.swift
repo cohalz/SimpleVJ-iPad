@@ -89,7 +89,7 @@ struct GeneratorPerformanceTests {
         state.deckA = source(.starfield, resolution: resolution)
         state.deckB = source(.tunnel, resolution: resolution)
         state.crossfade = 0.5
-        state.overlay = source(.laser, resolution: resolution, transparent: true)
+        state.overlays[0].source = source(.laser, resolution: resolution, transparent: true)
         let result = try measure(state)
         print(String(format: "[計測] %@ スターフィールド＋トンネル＋レーザー: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
         expectFast(result)

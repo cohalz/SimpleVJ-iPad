@@ -19,14 +19,15 @@ struct DeckStatus: Equatable, Sendable {
 /// ライブラリの素材を入れる先
 enum LoadTarget: Equatable, Sendable {
     case deck(DeckID)
-    case overlay
+    /// オーバーレイのレイヤー（0 始まり）
+    case overlay(Int)
 }
 
 /// デッキ A/B への素材の読み込み・取り出し・再生速度を受け持ち、結果を Renderer に渡す。
 @MainActor
 @Observable
 final class DeckController {
-    /// ライブラリのタップで読み込む先（デッキ A・B かオーバーレイ）
+    /// ライブラリのタップで読み込む先（デッキ A・B かオーバーレイのレイヤー）
     var loadTarget: LoadTarget = .deck(.a)
     /// 最後に読み込み先にしたデッキ（オーバーレイが読み込み先のあいだも覚えておく）
     private var lastSelectedDeck: DeckID = .a

@@ -103,8 +103,8 @@ struct OverlayPreviewTests {
     @Test("オーバーレイのサムネイルは、透明な部分を残したままエフェクトをかけてから黒に重ねる")
     func overlayInvertKeepsBlackBackground() throws {
         var state = PipelineState()
-        state.overlay = SquareOverlay()
-        let base = EffectPreviewer.baseImage(from: state, target: .overlay, hostTime: 0)
+        state.overlays[0].source = SquareOverlay()
+        let base = EffectPreviewer.baseImage(from: state, target: .overlay1, hostTime: 0)
         #expect(pixel(base, x: 5, y: 5)[3] == 0, "元のコマは透明なまま")
 
         let invert = try #require(EffectPreviewer.thumbnails(base: base, kinds: [.invert])[.invert])

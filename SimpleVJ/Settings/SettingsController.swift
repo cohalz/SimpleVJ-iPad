@@ -88,7 +88,7 @@ final class SettingsController {
     @ObservationIgnored private let defaults: any SettingsStorage
     @ObservationIgnored private let renderer: Renderer?
     @ObservationIgnored private weak var decks: DeckController?
-    @ObservationIgnored private weak var overlay: OverlayController?
+    @ObservationIgnored private weak var overlay: OverlayLayers?
     @ObservationIgnored private(set) var reloadTask: Task<Void, Never>?
 
     private enum Keys {
@@ -102,7 +102,7 @@ final class SettingsController {
         defaults: any SettingsStorage = UserDefaults.standard,
         renderer: Renderer?,
         decks: DeckController?,
-        overlay: OverlayController? = nil
+        overlay: OverlayLayers? = nil
     ) {
         self.defaults = defaults
         self.renderer = renderer

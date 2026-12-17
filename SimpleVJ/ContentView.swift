@@ -5,7 +5,7 @@ struct ContentView: View {
     let renderer: Renderer?
     let library: LibraryStore
     let decks: DeckController
-    let overlay: OverlayController
+    let overlay: OverlayLayers
     let mix: MixController
     let effects: EffectsController
     let externalDisplay: ExternalDisplayController
@@ -114,7 +114,7 @@ struct ContentView: View {
         renderer: renderer,
         library: LibraryStore(),
         decks: DeckController(renderer: renderer),
-        overlay: OverlayController(renderer: renderer),
+        overlay: OverlayLayers(renderer: renderer),
         mix: MixController(renderer: renderer),
         effects: EffectsController(renderer: renderer),
         externalDisplay: ExternalDisplayController(renderer: renderer),

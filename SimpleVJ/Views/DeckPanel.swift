@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// デッキ A/B とオーバーレイの操作パネル。
+/// デッキ A/B とオーバーレイ（レイヤー 1〜3）の操作パネル。
 /// デッキとオーバーレイはタップで選び（ライブラリのタップで読み込む先になる）、ライブラリの素材をドラッグして落としても入る。
 /// デッキは取り出しボタン・上スワイプで空にし、スライダーで再生速度を変える。オーバーレイは表示 / 非表示・不透明度・取り出しを操作する。
 struct DeckPanel: View {
     let decks: DeckController
-    let overlay: OverlayController
+    let overlay: OverlayLayers
     let library: LibraryStore
 
     var body: some View {
@@ -16,13 +16,13 @@ struct DeckPanel: View {
                 }
             }
             // デッキの横に並べると狭くなるので、オーバーレイは 1 行で下に置く
-            OverlayCard(overlay: overlay, decks: decks, library: library)
+            OverlayCard(overlays: overlay, decks: decks, library: library)
         }
         .alert(
             "エラー",
             isPresented: Binding(
                 get: { overlay.errorMessage != nil },
-                set: { if !$0 { overlay.errorMessage = nil } }
+                set: { if !$0 { overlay.clearErrors() } }
             ),
             presenting: overlay.errorMessage
         ) { _ in
@@ -45,45 +45,47 @@ struct DeckPanel: View {
     }
 }
 
-/// オーバーレイの操作。タップで読み込み先になり、ライブラリの素材をタップすると入る。素材をドラッグして落としても入る。
+/// オーバーレイのレイヤー 1〜3 の操作。サムネイルをタップするとそのレイヤーを選んで読み込み先にし、
+/// ライブラリの素材をタップすると入る。素材をサムネイルの上に落とすとそのレイヤーに、行のほかの所に落とすと選んでいるレイヤーに入る。
+/// 表示 / 非表示・不透明度・取り出しは、選んでいるレイヤーに効く。
 private struct OverlayCard: View {
-    @Bindable var overlay: OverlayController
+    let overlays: OverlayLayers
     let decks: DeckController
     let library: LibraryStore
-    @State private var thumbnail: UIImage?
     /// 素材をドラッグして、この行の上に重ねているか
     @State private var isDropTarget = false
 
-    private var isSelected: Bool { decks.loadTarget == .overlay }
+    /// 読み込み先がオーバーレイのレイヤーのどれかか
+    private var isLoadTarget: Bool {
+        if case .overlay = decks.loadTarget { return true }
+        return false
+    }
 
     var body: some View {
+        @Bindable var current = overlays.current
         HStack(spacing: 12) {
-            HStack(spacing: 8) {
-                Color.black
-                    .aspectRatio(16 / 9, contentMode: .fit)
-                    .frame(width: 56)
-                    .overlay {
-                        if overlay.isLoading {
-                            ProgressView()
-                        } else if let thumbnail {
-                            Image(uiImage: thumbnail)
-                                .resizable()
-                                .scaledToFill()
-                        } else {
-                            Text("空")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
+            HStack(spacing: 6) {
+                ForEach(overlays.layers, id: \.layer) { layer in
+                    LayerThumbnail(
+                        layer: layer,
+                        isSelected: overlays.selected == layer.layer,
+                        library: library
+                    ) {
+                        select(layer.layer)
+                    } onDrop: { id in
+                        select(layer.layer)
+                        Task { await MaterialLoader.load(id: id, into: .overlay(layer.layer), library: library, decks: decks, overlay: overlays) }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-                    .opacity(overlay.isVisible ? 1 : 0.4)
-                Text("オーバーレイ")
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("レイヤー \(overlays.selected + 1)")
                     .font(.headline)
                     .lineLimit(1)
                     .fixedSize()
-                if isSelected {
+                if isLoadTarget {
                     // 空のときは、どうすれば入るかも出す
-                    Text(overlay.item == nil && !overlay.isLoading ? "読み込み先・素材をタップ" : "読み込み先")
+                    Text(current.item == nil && !current.isLoading ? "読み込み先・素材をタップ" : "読み込み先")
                         .font(.caption2)
                         .lineLimit(1)
                         .fixedSize()
@@ -91,62 +93,121 @@ private struct OverlayCard: View {
                         .padding(.vertical, 2)
                         .background(Color.accentColor, in: Capsule())
                 }
-                Button {
-                    overlay.isVisible.toggle()
-                } label: {
-                    Image(systemName: overlay.isVisible ? "eye.fill" : "eye.slash")
-                }
-                .accessibilityLabel(overlay.isVisible ? "オーバーレイを隠す" : "オーバーレイを表示する")
             }
+            Button {
+                current.isVisible.toggle()
+            } label: {
+                Image(systemName: current.isVisible ? "eye.fill" : "eye.slash")
+            }
+            .accessibilityLabel(current.isVisible ? "レイヤー \(overlays.selected + 1) を隠す" : "レイヤー \(overlays.selected + 1) を表示する")
             HStack(spacing: 6) {
                 Image(systemName: "circle.lefthalf.filled")
                     .foregroundStyle(.secondary)
-                Slider(value: $overlay.opacity, in: 0...1)
-                    .accessibilityLabel("オーバーレイの不透明度")
-                Text("\(Int((overlay.opacity * 100).rounded()))%")
+                Slider(value: $current.opacity, in: 0...1)
+                    .accessibilityLabel("レイヤー \(overlays.selected + 1) の不透明度")
+                Text("\(Int((current.opacity * 100).rounded()))%")
                     .font(.caption.monospacedDigit())
                     .frame(width: 40, alignment: .trailing)
             }
             Button {
-                overlay.eject()
+                current.eject()
             } label: {
                 Image(systemName: "eject.fill")
             }
-            .disabled(overlay.item == nil && !overlay.isLoading)
-            .accessibilityLabel("オーバーレイを空にする")
+            .disabled(current.item == nil && !current.isLoading)
+            .accessibilityLabel("レイヤー \(overlays.selected + 1) を空にする")
         }
         .padding(10)
         .background(Color.white.opacity(isDropTarget ? 0.25 : 0.08), in: RoundedRectangle(cornerRadius: 10))
         .overlay {
             RoundedRectangle(cornerRadius: 10)
-                .stroke(isSelected || isDropTarget ? Color.accentColor : .clear, lineWidth: 2)
+                .stroke(isLoadTarget || isDropTarget ? Color.accentColor : .clear, lineWidth: 2)
         }
         .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture {
-            decks.loadTarget = .overlay
+            select(overlays.selected)
         }
-        // ドラッグで落とした素材は、読み込み先を変えずにオーバーレイへ入れる
+        // ドラッグで落とした素材は、読み込み先を変えずに選んでいるレイヤーへ入れる
         .dropDestination(for: String.self) { ids, _ in
             guard let id = ids.first, library.item(withID: id) != nil else { return false }
-            Task { await MaterialLoader.load(id: id, into: .overlay, library: library, decks: decks, overlay: overlay) }
+            let layer = overlays.selected
+            Task { await MaterialLoader.load(id: id, into: .overlay(layer), library: library, decks: decks, overlay: overlays) }
             return true
         } isTargeted: { isDropTarget = $0 }
-        .task(id: overlay.item) {
-            if let item = overlay.item {
-                let image = await library.thumbnail(for: item)
-                guard !Task.isCancelled else { return }
-                thumbnail = image
-            } else {
-                thumbnail = nil
+    }
+
+    /// レイヤーを選び、読み込み先にする
+    private func select(_ layer: Int) {
+        overlays.selected = layer
+        decks.loadTarget = .overlay(layer)
+    }
+}
+
+/// オーバーレイのレイヤー 1 枚のサムネイル。隠しているレイヤーは薄く出す
+private struct LayerThumbnail: View {
+    let layer: OverlayController
+    let isSelected: Bool
+    let library: LibraryStore
+    let onTap: () -> Void
+    let onDrop: (String) -> Void
+    @State private var thumbnail: UIImage?
+    @State private var isDropTarget = false
+
+    var body: some View {
+        Color.black
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(width: 56)
+            .overlay {
+                if layer.isLoading {
+                    ProgressView()
+                } else if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text("空")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
             }
-        }
+            .clipShape(RoundedRectangle(cornerRadius: 4))
+            .opacity(layer.isVisible ? 1 : 0.4)
+            .overlay(alignment: .topLeading) {
+                Text("\(layer.layer + 1)")
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 4)
+                    .background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 3))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(isSelected || isDropTarget ? Color.accentColor : .white.opacity(0.2), lineWidth: isSelected || isDropTarget ? 2 : 1)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("レイヤー \(layer.layer + 1)")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+            .dropDestination(for: String.self) { ids, _ in
+                guard let id = ids.first, library.item(withID: id) != nil else { return false }
+                onDrop(id)
+                return true
+            } isTargeted: { isDropTarget = $0 }
+            .task(id: layer.item) {
+                if let item = layer.item {
+                    let image = await library.thumbnail(for: item)
+                    guard !Task.isCancelled else { return }
+                    thumbnail = image
+                } else {
+                    thumbnail = nil
+                }
+            }
     }
 }
 
 private struct DeckCard: View {
     let deck: DeckID
     let decks: DeckController
-    let overlay: OverlayController
+    let overlay: OverlayLayers
     let library: LibraryStore
     @State private var thumbnail: UIImage?
     /// 素材をドラッグして、このカードの上に重ねているか

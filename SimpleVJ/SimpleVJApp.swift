@@ -11,7 +11,7 @@ struct SimpleVJApp: App {
     private let services: AppServices
     @State private var library: LibraryStore
     @State private var decks: DeckController
-    @State private var overlay: OverlayController
+    @State private var overlay: OverlayLayers
     @State private var mix: MixController
     @State private var effects: EffectsController
     @State private var settings: SettingsController
@@ -29,7 +29,7 @@ struct SimpleVJApp: App {
         _library = State(initialValue: library)
         let decks = DeckController(renderer: renderer)
         _decks = State(initialValue: decks)
-        let overlay = OverlayController(renderer: renderer)
+        let overlay = OverlayLayers(renderer: renderer)
         _overlay = State(initialValue: overlay)
         let mix = MixController(renderer: renderer)
         _mix = State(initialValue: mix)
