@@ -115,6 +115,21 @@ struct GeneratorPerformanceTests {
         }
     }
 
+    @Test("拍のエフェクトの重さ（A・B を混ぜ、マスターにかける）", arguments: [EffectKind.quake, .tremor, .slide, .splitter, .stretch, .rotationZoom, .blur])
+    func beatEffect(kind: EffectKind) throws {
+        var state = PipelineState()
+        state.resolution = .hd1080
+        state.deckA = source(.starfield, resolution: .hd1080)
+        state.deckB = source(.tunnel, resolution: .hd1080)
+        state.crossfade = 0.5
+        // ぼかしは「拍で動かす」をオンにした段として測る
+        let beat: BeatModulation? = kind == .blur ? BeatModulation(target: .x, shape: .pulse, depth: 0.6) : nil
+        state.masterEffects = [ConfiguredEffect(kind: kind, parameters: kind.defaultParameters, beat: beat)]
+        let result = try measure(state, frames: 60)
+        print(String(format: "[計測] hd1080 %@%@: 平均 %.2f ms / 最大 %.2f ms", kind.displayName, beat == nil ? "" : "（拍で動かす）", result.average, result.worst))
+        expectFast(result)
+    }
+
     @Test("レイヤー 3 枚を使う組み合わせ（A・B を混ぜ、ロゴ・名札＋ロゴバウンス・レーザー＋エフェクトを重ねる）", arguments: ProcessingResolution.allCases)
     func threeLayers(resolution: ProcessingResolution) async throws {
         let width = resolution.size.width
