@@ -11,8 +11,10 @@ struct AIShaderView: View {
     @State private var errorMessage: String?
     @State private var availability: AIAvailability = .available
     @State private var showsCode = false
-    /// 平面か立体か
+    /// 平面か立体か、貼って動かす（.file）か
     @State private var mode: ShaderMode = .body
+    /// 「貼って動かす」で動いたプログラム
+    @State private var pasted: ShaderSpec?
     @Environment(\.dismiss) private var dismiss
 
     /// 書き方の例。押すと入力欄に入る（安全確認で止まりやすい言葉は使わない）
@@ -22,6 +24,47 @@ struct AIShaderView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // 貼って動かすタブは Apple Intelligence を使わないので、使えない iPad でも出す
+                if mode == .file {
+                    Section {
+                        modePicker
+                    }
+                    ShaderPasteSection(result: $pasted)
+                } else {
+                    aiSections
+                }
+            }
+            .navigationTitle("言葉でプログラムを書かせる")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("閉じる") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("ライブラリに追加") {
+                        if let current = mode == .file ? pasted : result { onAdd(current) }
+                        dismiss()
+                    }
+                    .disabled((mode == .file ? pasted : result) == nil)
+                }
+            }
+            .onAppear { availability = writer.availability() }
+        }
+        .preferredColorScheme(.dark)
+        .largeSheetIfAvailable()
+    }
+
+    private var modePicker: some View {
+        Picker("書き方", selection: $mode) {
+            Text("平面").tag(ShaderMode.body)
+            Text("立体").tag(ShaderMode.solid)
+            Text("貼って動かす").tag(ShaderMode.file)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    @ViewBuilder
+    private var aiSections: some View {
                 if case .unavailable(let message) = availability {
                     Section {
                         Label(message, systemImage: "exclamationmark.triangle")
@@ -29,11 +72,7 @@ struct AIShaderView: View {
                     }
                 }
                 Section {
-                    Picker("書き方", selection: $mode) {
-                        Text("平面").tag(ShaderMode.body)
-                        Text("立体").tag(ShaderMode.solid)
-                    }
-                    .pickerStyle(.segmented)
+                    modePicker
                     TextField(mode == .solid ? "例: 溶け合う球" : "例: 水面のゆらぎ", text: $prompt, axis: .vertical)
                         .lineLimit(1...3)
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -76,25 +115,6 @@ struct AIShaderView: View {
                         }
                     }
                 }
-            }
-            .navigationTitle("言葉でプログラムを書かせる")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("閉じる") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("ライブラリに追加") {
-                        if let result { onAdd(result) }
-                        dismiss()
-                    }
-                    .disabled(result == nil)
-                }
-            }
-            .onAppear { availability = writer.availability() }
-        }
-        .preferredColorScheme(.dark)
-        .largeSheetIfAvailable()
     }
 
     private var canDesign: Bool {
