@@ -236,6 +236,20 @@ struct LibraryView: View {
                         }
                     }
                 }
+                // その場の映像。つながっているカメラだけを並べる
+                Section("カメラ") {
+                    let cameras = CameraCatalog.available()
+                    if cameras.isEmpty {
+                        Text("この iPad で使えるカメラがありません")
+                    }
+                    ForEach(cameras, id: \.self) { choice in
+                        Button {
+                            store.addCamera(CameraSpec(choice: choice))
+                        } label: {
+                            Label(choice.displayName, systemImage: "video")
+                        }
+                    }
+                }
             } label: {
                 Label("動画を生成", systemImage: "wand.and.stars")
             }
@@ -402,6 +416,7 @@ private struct LibraryCell: View {
         case .scene: item.scene?.name ?? "シーン"
         case .shader: item.shader?.name ?? "プログラム"
         case .nameTag: "名札"
+        case .camera: "カメラ"
         }
         if let text {
             Text(text)
@@ -424,6 +439,7 @@ private struct LibraryCell: View {
         case .scene: "シーン: \(item.scene?.name ?? "")"
         case .shader: "プログラム: \(item.shader?.name ?? "")"
         case .nameTag: "名札: \(item.nameTag?.name ?? "")"
+        case .camera: "カメラ: \(item.camera?.choice.displayName ?? "")"
         }
     }
 

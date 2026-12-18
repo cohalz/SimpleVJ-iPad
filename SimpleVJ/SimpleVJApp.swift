@@ -60,11 +60,13 @@ struct SimpleVJApp: App {
             // バックグラウンドでは GPU を使えないので、前面にあるときだけ描いて再生する
             if phase == .active {
                 services.renderer?.start()
+                CameraHub.shared.resume()
                 decks.resumeAll()
                 overlay.resumeAll()
             } else {
                 decks.pauseAll()
                 overlay.pauseAll()
+                CameraHub.shared.suspend()
                 services.renderer?.pause()
             }
         }

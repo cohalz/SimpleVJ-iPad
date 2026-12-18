@@ -224,6 +224,16 @@ final class LibraryStore {
         return item
     }
 
+    // MARK: - カメラの素材
+
+    @discardableResult
+    func addCamera(_ spec: CameraSpec) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .camera, fileName: "", addedAt: .now, camera: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
     // MARK: - 名札の素材
 
     /// 名札を追加する。`iconFrom` の画像（ライブラリの画像など）は名札用に写して持つ
