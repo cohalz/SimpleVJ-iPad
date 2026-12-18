@@ -10,11 +10,11 @@ struct MoreEffectTests {
         CIImage(color: CIColor(red: r, green: g, blue: b)).cropped(to: canvas)
     }
 
-    @Test("エフェクトは 30 種類で、どれも選択画面に 1 回ずつ並ぶ")
+    @Test("エフェクトは 36 種類で、どれも選択画面に 1 回ずつ並ぶ")
     func count() {
-        #expect(EffectKind.allCases.count == 30)
+        #expect(EffectKind.allCases.count == 36)
         let listed = EffectCatalog.categories.flatMap(\.kinds)
-        #expect(listed.count == 30)
+        #expect(listed.count == 36)
         #expect(Set(listed) == Set(EffectKind.allCases))
     }
 

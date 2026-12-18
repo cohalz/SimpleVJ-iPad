@@ -15,7 +15,7 @@ enum EffectCatalog {
         Category(name: "ぼかし・光", kinds: [.blur, .zoomBlur, .motionBlur, .bloom]),
         Category(name: "形・歪み", kinds: [.pixellate, .kaleidoscope, .triangleKaleidoscope, .mirror, .twirl, .bulge, .crystallize, .halftone, .edges, .logoBounce]),
         Category(name: "グリッチ", kinds: [.rgbSplit, .blockNoise]),
-        Category(name: "拍", kinds: [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom]),
+        Category(name: "拍", kinds: [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom, .quake, .tremor, .slide, .splitter, .stretch, .rotationZoom]),
     ]
 }
 

@@ -119,12 +119,7 @@ struct BeatModulation: Codable, Equatable, Hashable, Sendable {
 
 extension EffectKind {
     /// もともと拍で動くエフェクト（「拍で動かす」の設定を出さない）
-    var isBeatDriven: Bool {
-        switch self {
-        case .bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom: true
-        default: false
-        }
-    }
+    var isBeatDriven: Bool { isBeatSynced }
 
     /// 「拍で動かす」で選べる、動かすもの（パラメーターの数だけと、オン / オフ）
     var beatTargets: [BeatModulation.Target] {
@@ -153,7 +148,8 @@ extension EffectKind {
         case .zoomBlur, .kaleidoscope, .twirl, .bulge, .triangleKaleidoscope, .blockNoise:
             .z
         case .invert, .mirror, .thermal, .xRay, .comic,
-             .bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom:
+             .bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom,
+             .quake, .tremor, .slide, .splitter, .stretch, .rotationZoom:
             .onOff
         }
     }

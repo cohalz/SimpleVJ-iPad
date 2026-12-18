@@ -35,12 +35,18 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case blockNoise
     case bpmFlash
     case bpmZoom
+    case quake
+    case tremor
+    case slide
+    case splitter
+    case stretch
+    case rotationZoom
 
     var id: String { rawValue }
 
     /// 拍に合わせて動くエフェクトか
     var isBeatSynced: Bool {
-        [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom].contains(self)
+        [.bpmBump, .bpmStrobe, .bpmFlash, .bpmZoom, .quake, .tremor, .slide, .splitter, .stretch, .rotationZoom].contains(self)
     }
 
     var displayName: String {
@@ -75,6 +81,12 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .blockNoise: "ブロックノイズ"
         case .bpmFlash: "BPM フラッシュ"
         case .bpmZoom: "BPM ズーム"
+        case .quake: "揺れ"
+        case .tremor: "震え"
+        case .slide: "スライド"
+        case .splitter: "分割"
+        case .stretch: "伸び縮み"
+        case .rotationZoom: "回転ズーム"
         }
     }
 
@@ -108,6 +120,12 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .blockNoise: ["ずらす量", "帯の数", "ずれる帯の割合"]
         case .bpmFlash: ["強さ", "戻る速さ"]
         case .bpmZoom: ["強さ", "戻る速さ"]
+        case .quake: ["量", "戻る速さ"]
+        case .tremor: ["量", "向き（横 / 縦 / 円）", "細かさ（1 拍に 4 / 8 / 16 回）"]
+        case .slide: ["何拍ごとか（1 / 2 / 4）", "向き（横 / 縦）", "動く速さ（パッと〜なめらか）"]
+        case .splitter: ["何拍ごとか（1 / 2 / 4）", "いちばん細かい分け方（2×2 / 3×3 / 4×4）"]
+        case .stretch: ["量", "戻る速さ", "向き（横 / 縦 / 交互）"]
+        case .rotationZoom: ["回る量", "大きくなる量", "戻る速さ"]
         }
     }
 
@@ -142,6 +160,16 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .blockNoise: EffectParameters(x: 0.4, y: 0.4, z: 0.4)
         case .bpmFlash: EffectParameters(x: 0.6, y: 0.5, z: 0.5)
         case .bpmZoom: EffectParameters(x: 0.6, y: 0.5, z: 0.5)
+        case .quake: EffectParameters(x: 0.6, y: 0.5, z: 0.5)
+        // 横、1 拍に 8 回
+        case .tremor: EffectParameters(x: 0.5, y: 0, z: 0.5)
+        // 1 拍ごと、横、少しなめらか
+        case .slide: EffectParameters(x: 0, y: 0, z: 0.3)
+        // 1 拍ごと、いちばん細かいのは 3×3
+        case .splitter: EffectParameters(x: 0, y: 0.5, z: 0.5)
+        // 拍ごとに交互
+        case .stretch: EffectParameters(x: 0.5, y: 0.5, z: 0.9)
+        case .rotationZoom: EffectParameters(x: 0.5, y: 0.4, z: 0.5)
         }
     }
 
@@ -180,6 +208,12 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .blockNoise: blockNoise(image, p, time: context.time ?? 0)
         case .bpmFlash: bpmFlash(image, p, beat: context.beat)
         case .bpmZoom: bpmZoom(image, p, beat: context.beat)
+        case .quake: quake(image, p, beat: context.beat)
+        case .tremor: tremor(image, p, beat: context.beat)
+        case .slide: slide(image, p, beat: context.beat)
+        case .splitter: splitter(image, p, beat: context.beat)
+        case .stretch: stretch(image, p, beat: context.beat)
+        case .rotationZoom: rotationZoom(image, p, beat: context.beat)
         }
         return (output ?? image).cropped(to: extent)
     }
@@ -347,7 +381,8 @@ enum EffectKind: String, CaseIterable, Codable, Identifiable, Sendable {
             true
         case .blur, .zoomBlur, .pixellate, .kaleidoscope, .mirror, .bpmBump, .logoBounce,
              .bloom, .motionBlur, .twirl, .bulge, .crystallize, .halftone, .triangleKaleidoscope,
-             .edges, .rgbSplit, .blockNoise, .bpmZoom:
+             .edges, .rgbSplit, .blockNoise, .bpmZoom,
+             .quake, .tremor, .slide, .splitter, .stretch, .rotationZoom:
             false
         }
     }
