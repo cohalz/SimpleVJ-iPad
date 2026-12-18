@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マイクの波形の見本</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111; color: #eee; font-family: -apple-system, "Hiragino Sans", sans-serif; }
+  header { padding: 16px 20px 8px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  p.lead { margin: 0; color: #aaa; font-size: 14px; line-height: 1.6; }
+  .controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 20px; font-size: 14px; }
+  .controls button { background: #2a2a2a; color: #eee; border: 1px solid #444; border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer; }
+  .controls button.on { background: #0a84ff; border-color: #0a84ff; }
+  .controls .status { color: #aaa; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 16px; padding: 10px 20px 30px; }
+  figure { margin: 0; background: #1b1b1b; border-radius: 10px; overflow: hidden; }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+  figcaption { padding: 8px 12px 12px; font-size: 14px; line-height: 1.5; }
+  figcaption b { font-size: 15px; }
+  figcaption span { color: #aaa; display: block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>マイクの波形を映像にする: 見本 6 種類</h1>
+  <p class="lead">
+    音はマイクの代わりに、このページの中で作った 120 BPM の曲（キック・ベース・ハイハット・メロディ）を使っています（音は鳴りません）。<br>
+    「マイクを使う」を押すと、この端末のマイクの音で動きます（ブラウザーが許すときだけ）。
+  </p>
+</header>
+<div class="controls">
+  <span>色:</span>
+  <button data-color="pink" class="on">ピンク</button>
+  <button data-color="cyan">シアン</button>
+  <button data-color="white">白</button>
+  <button data-color="rainbow">虹（高さで変わる）</button>
+  <span style="width:16px"></span>
+  <button id="mic">マイクを使う</button>
+  <span class="status" id="status">音: ページの中で作った曲</span>
+</div>
+<div class="grid" id="grid"></div>
+
+<script>
+// ---- 見本の種類 ----
+const styles = [
+  { id: "scope", name: "1. 線の波形（オシロスコープ）", note: "音の形をそのまま 1 本の線で描く。光るように太らせる。" },
+  { id: "bars", name: "2. 周波数のバー", note: "低い音から高い音まで 48 本の棒。左が低音、右が高音。" },
+  { id: "mirror", name: "3. 中央から上下に伸びるバー", note: "2 を上下対称に。真ん中が低音、外へ行くほど高音。" },
+  { id: "radial", name: "4. 円の波形", note: "波形を円にそって描く。低音（キック）で円が大きくなる。" },
+  { id: "ridges", name: "5. 山なみ（波形の残像を重ねる）", note: "少し前の波形を奥へずらして重ね、山なみのように見せる。" },
+  { id: "rings", name: "6. 低音で広がるリング", note: "キックのたびに輪が生まれて外へ広がる。高音で輪が細かく揺れる。" },
+];
+
+const grid = document.getElementById("grid");
+const canvases = styles.map(style => {
+  const fig = document.createElement("figure");
+  const canvas = document.createElement("canvas");
+  canvas.width = 960; canvas.height = 540;
+  const cap = document.createElement("figcaption");
+  cap.innerHTML = `<b>${style.name}</b><span>${style.note}</span>`;
+  fig.append(canvas, cap);
+  grid.append(fig);
+  return { style, canvas, ctx: canvas.getContext("2d"), state: {} };
+});
+
+// ---- 色 ----
+let colorMode = "pink";
+document.querySelectorAll("[data-color]").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll("[data-color]").forEach(b => b.classList.remove("on"));
+  btn.classList.add("on");
+  colorMode = btn.dataset.color;
+}));
+function color(t, alpha = 1) {
+  // t: 0〜1（虹のときの位置）
+  switch (colorMode) {
+    case "cyan": return `rgba(0, 230, 255, ${alpha})`;
+    case "white": return `rgba(255, 255, 255, ${alpha})`;
+    case "rainbow": return `hsla(${(t * 300) % 360}, 100%, 60%, ${alpha})`;
+    default: return `rgba(255, 60, 170, ${alpha})`;
+  }
+}
+
+// ---- 音: ページの中で作る曲（120 BPM）----
+const SAMPLE_RATE = 44100;
+const N = 2048;
+function synth(time) {
+  const out = new Float32Array(N);
+  const beatLen = 0.5;
+  for (let i = 0; i < N; i++) {
+    const t = time + i / SAMPLE_RATE;
+    const beatPos = t % beatLen;
+    const beat = Math.floor(t / beatLen);
+    // キック: 下がっていく低い音
+    const kickEnv = Math.exp(-beatPos * 14);
+    const kick = Math.sin(2 * Math.PI * (45 + 120 * Math.exp(-beatPos * 30)) * beatPos) * kickEnv;
+    // ベース: 裏拍で鳴る
+    const offPos = (t + beatLen / 2) % beatLen;
+    const bassNote = [55, 55, 65.4, 49][beat % 4];
+    const bass = Math.sign(Math.sin(2 * Math.PI * bassNote * t)) * 0.25 * Math.exp(-offPos * 6);
+    // ハイハット: 8 分音符ごとのノイズ
+    const hatPos = t % (beatLen / 2);
+    const hat = (Math.random() * 2 - 1) * 0.18 * Math.exp(-hatPos * 40);
+    // メロディ: ゆっくり変わる高めの音
+    const melNote = [440, 523, 587, 659, 587, 523, 494, 392][Math.floor(t / 1) % 8];
+    const mel = Math.sin(2 * Math.PI * melNote * t) * 0.12 + Math.sin(2 * Math.PI * melNote * 2 * t) * 0.05;
+    out[i] = Math.max(-1, Math.min(1, kick * 0.8 + bass + hat + mel));
+  }
+  return out;
+}
+
+// ---- FFT（周波数を求める）----
+function fftMagnitudes(samples) {
+  const n = samples.length;
+  const re = new Float32Array(n), im = new Float32Array(n);
+  for (let i = 0; i < n; i++) re[i] = samples[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (n - 1)));
+  for (let i = 1, j = 0; i < n; i++) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len;
+    for (let i = 0; i < n; i += len) {
+      for (let k = 0; k < len / 2; k++) {
+        const wr = Math.cos(ang * k), wi = Math.sin(ang * k);
+        const ar = re[i + k + len / 2], ai = im[i + k + len / 2];
+        const xr = ar * wr - ai * wi, xi = ar * wi + ai * wr;
+        re[i + k + len / 2] = re[i + k] - xr; im[i + k + len / 2] = im[i + k] - xi;
+        re[i + k] += xr; im[i + k] += xi;
+      }
+    }
+  }
+  const mags = new Float32Array(n / 2);
+  for (let i = 0; i < n / 2; i++) mags[i] = Math.hypot(re[i], im[i]) / (n / 4);
+  return mags;
+}
+
+// 周波数を、低音を細かく・高音を粗く（対数で）band 本にまとめる。0〜1
+function bands(mags, count, sampleRate) {
+  const result = new Float32Array(count);
+  const minF = 30, maxF = 12000;
+  for (let b = 0; b < count; b++) {
+    const f0 = minF * Math.pow(maxF / minF, b / count);
+    const f1 = minF * Math.pow(maxF / minF, (b + 1) / count);
+    const i0 = Math.max(1, Math.floor(f0 / sampleRate * N));
+    const i1 = Math.max(i0 + 1, Math.ceil(f1 / sampleRate * N));
+    let peak = 0;
+    for (let i = i0; i < i1 && i < mags.length; i++) peak = Math.max(peak, mags[i]);
+    const db = 20 * Math.log10(peak + 1e-6);
+    result[b] = Math.max(0, Math.min(1, (db + 60) / 60));
+  }
+  return result;
+}
+
+// ---- マイク ----
+let analyser = null, micBuffer = null, micRate = SAMPLE_RATE;
+const statusEl = document.getElementById("status");
+document.getElementById("mic").addEventListener("click", async (e) => {
+  if (analyser) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const audio = new AudioContext();
+    const source = audio.createMediaStreamSource(stream);
+    analyser = audio.createAnalyser();
+    analyser.fftSize = N;
+    source.connect(analyser);
+    micBuffer = new Float32Array(N);
+    micRate = audio.sampleRate;
+    e.target.classList.add("on");
+    statusEl.textContent = "音: マイク";
+  } catch (err) {
+    statusEl.textContent = "マイクを使えませんでした（" + err.name + "）。ページの中の曲で動かしています";
+  }
+});
+
+// ---- 描く ----
+let level = 0, bass = 0, lastBass = 0, lastKick = -1;
+function frame(now) {
+  const time = now / 1000;
+  let samples, rate = SAMPLE_RATE;
+  if (analyser) { analyser.getFloatTimeDomainData(micBuffer); samples = micBuffer; rate = micRate; }
+  else samples = synth(time);
+  const mags = fftMagnitudes(samples);
+  const spectrum = bands(mags, 48, rate);
+  // 低音（30〜150 Hz）の強さと、全体の大きさ（なめらかにする）
+  let low = 0; for (let b = 0; b < 8; b++) low = Math.max(low, spectrum[b]);
+  let rms = 0; for (const s of samples) rms += s * s; rms = Math.sqrt(rms / samples.length);
+  bass = Math.max(low, bass * 0.85);
+  level = level * 0.8 + rms * 0.2;
+  // 急に低音が強くなったらキック（0.25 秒以内の続けての反応は 1 回にまとめる）
+  const kickHit = low - lastBass > 0.12 && time - lastKick > 0.25;
+  if (kickHit) lastKick = time;
+  lastBass = low;
+
+  for (const c of canvases) draw(c, { samples, spectrum, bass, level, kickHit, time });
+  requestAnimationFrame(frame);
+}
+
+function glowLine(ctx, points, width, t) {
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  for (const [w, a] of [[width * 4, 0.15], [width * 2, 0.35], [width, 1]]) {
+    ctx.strokeStyle = color(t, a); ctx.lineWidth = w;
+    ctx.beginPath();
+    points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.stroke();
+  }
+}
+
+function draw(c, a) {
+  const { ctx, canvas, style, state } = c;
+  const W = canvas.width, H = canvas.height;
+  switch (style.id) {
+    case "scope": {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      const pts = [];
+      const step = a.samples.length / 512;
+      for (let i = 0; i < 512; i++) pts.push([i / 511 * W, H / 2 - a.samples[Math.floor(i * step)] * H * 0.4]);
+      glowLine(ctx, pts, 3, 0.5);
+      break;
+    }
+    case "bars": {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      state.peaks ??= new Float32Array(48);
+      const n = 48, gap = 4, bw = (W - gap * (n + 1)) / n;
+      for (let i = 0; i < n; i++) {
+        const v = a.spectrum[i];
+        state.peaks[i] = Math.max(v, state.peaks[i] - 0.01);
+        const h = v * H * 0.85;
+        const x = gap + i * (bw + gap);
+        ctx.fillStyle = color(i / n);
+        ctx.fillRect(x, H - h, bw, h);
+        ctx.fillStyle = color(i / n, 0.8);
+        ctx.fillRect(x, H - state.peaks[i] * H * 0.85 - 4, bw, 3);
+      }
+      break;
+    }
+    case "mirror": {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      const n = 48, half = n, gap = 3, bw = (W / 2 - gap * half) / half;
+      for (let i = 0; i < n; i++) {
+        const h = a.spectrum[i] * H * 0.45;
+        for (const side of [-1, 1]) {
+          const x = W / 2 + side * (i * (bw + gap) + gap / 2) - (side < 0 ? bw : 0);
+          ctx.fillStyle = color(i / n);
+          ctx.fillRect(x, H / 2 - h, bw, h * 2);
+        }
+      }
+      break;
+    }
+    case "radial": {
+      ctx.fillStyle = "rgba(0,0,0,0.35)"; ctx.fillRect(0, 0, W, H);
+      const r = H * (0.22 + a.bass * 0.12);
+      const pts = [];
+      const count = 360;
+      for (let i = 0; i <= count; i++) {
+        const s = a.samples[Math.floor((i % count) / count * a.samples.length)];
+        const ang = i / count * Math.PI * 2 - Math.PI / 2;
+        const rr = r + s * H * 0.12;
+        pts.push([W / 2 + Math.cos(ang) * rr, H / 2 + Math.sin(ang) * rr]);
+      }
+      glowLine(ctx, pts, 3, (a.time * 0.1) % 1);
+      break;
+    }
+    case "ridges": {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+      state.history ??= [];
+      state.counter = (state.counter ?? 0) + 1;
+      if (state.counter % 3 === 0) {
+        const row = new Float32Array(96);
+        const step = a.samples.length / 96;
+        for (let i = 0; i < 96; i++) row[i] = a.samples[Math.floor(i * step)];
+        state.history.unshift(row);
+        if (state.history.length > 28) state.history.pop();
+      }
+      // 奥（古い）から手前（新しい）へ描く。下を黒で塗って、手前の山が奥を隠す
+      for (let k = state.history.length - 1; k >= 0; k--) {
+        const row = state.history[k];
+        const baseY = H * 0.82 - k * H * 0.024;
+        const inset = W * 0.12 + k * W * 0.006;
+        const pts = [];
+        for (let i = 0; i < row.length; i++) {
+          const x = inset + i / (row.length - 1) * (W - inset * 2);
+          const centerWeight = Math.exp(-Math.pow((i / (row.length - 1) - 0.5) * 3.2, 2));
+          pts.push([x, baseY - Math.abs(row[i]) * H * 0.22 * centerWeight]);
+        }
+        ctx.fillStyle = "#000";
+        ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+        ctx.lineTo(pts[pts.length - 1][0], H); ctx.lineTo(pts[0][0], H); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = color(k / 28, 1 - k / 32); ctx.lineWidth = 2;
+        ctx.beginPath(); pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+      }
+      break;
+    }
+    case "rings": {
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; ctx.fillRect(0, 0, W, H);
+      state.rings ??= [];
+      if (a.kickHit) state.rings.push({ r: H * 0.05, life: 1, hue: (a.time * 0.15) % 1 });
+      let high = 0; for (let b = 30; b < 48; b++) high += a.spectrum[b]; high /= 18;
+      for (const ring of state.rings) {
+        ring.r += H * 0.012 + ring.r * 0.02;
+        ring.life -= 0.012;
+        const pts = [];
+        for (let i = 0; i <= 120; i++) {
+          const ang = i / 120 * Math.PI * 2;
+          const wobble = Math.sin(ang * 12 + a.time * 8) * high * H * 0.03;
+          pts.push([W / 2 + Math.cos(ang) * (ring.r + wobble), H / 2 + Math.sin(ang) * (ring.r + wobble)]);
+        }
+        ctx.globalAlpha = Math.max(0, ring.life);
+        glowLine(ctx, pts, 3, ring.hue);
+        ctx.globalAlpha = 1;
+      }
+      state.rings = state.rings.filter(r => r.life > 0);
+      // 真ん中の点は全体の大きさで脈打つ
+      ctx.fillStyle = color(0.5);
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, H * 0.03 + a.bass * H * 0.06, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+  }
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

@@ -141,9 +141,8 @@ final class SettingsController {
 
     private func applyAudio() {
         decks?.setAudio(enabled: audioEnabled, volume: audioVolume)
-        guard audioEnabled else { return }
-        // 消音スイッチが入っていても素材音声を出し、他のアプリの音とは混ぜる
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // マイクを使っている間は「録音しながら再生」のままにする（止めたときに再生だけに戻る）
+        guard audioEnabled, !AudioInput.shared.isRunning else { return }
+        AudioSessionSetup.playback()
     }
 }

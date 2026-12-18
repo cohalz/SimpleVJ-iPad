@@ -234,6 +234,26 @@ final class LibraryStore {
         return item
     }
 
+    // MARK: - 音の波形の素材
+
+    @discardableResult
+    func addWaveform(_ spec: WaveformSpec) -> MediaItem {
+        let item = MediaItem(id: UUID(), kind: .waveform, fileName: "", addedAt: .now, waveform: spec)
+        items.append(item)
+        save()
+        return item
+    }
+
+    /// 音の波形の種類・色・感度を直す。直した後の素材を返す（見つからなければ nil）
+    @discardableResult
+    func updateWaveform(_ id: UUID, spec: WaveformSpec) -> MediaItem? {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.kind == .waveform }) else { return nil }
+        items[index].waveform = spec
+        save()
+        thumbnails.remove(id: id)
+        return items[index]
+    }
+
     // MARK: - 名札の素材
 
     /// 名札を追加する。`iconFrom` の画像（ライブラリの画像など）は名札用に写して持つ

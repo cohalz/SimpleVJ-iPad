@@ -61,12 +61,14 @@ struct SimpleVJApp: App {
             if phase == .active {
                 services.renderer?.start()
                 CameraHub.shared.resume()
+                AudioInput.shared.resume()
                 decks.resumeAll()
                 overlay.resumeAll()
             } else {
                 decks.pauseAll()
                 overlay.pauseAll()
                 CameraHub.shared.suspend()
+                AudioInput.shared.suspend()
                 services.renderer?.pause()
             }
         }

@@ -18,6 +18,8 @@ enum MediaKind: String, Codable, Sendable {
     case nameTag
     /// カメラの素材。設定（CameraSpec）だけを一覧に保存し、読み込むとその場の映像を映す
     case camera
+    /// 音の波形の素材。設定（WaveformSpec）だけを一覧に保存し、読み込むとマイクの音を描く
+    case waveform
 
     /// 実体のファイルがあるか（ファイルそのものが素材の動画・画像）
     var hasFile: Bool { self == .video || self == .image }
@@ -49,6 +51,8 @@ struct MediaItem: Codable, Identifiable, Hashable, Sendable {
     var nameTag: NameTagSpec?
     /// カメラの素材の設定。カメラ以外では nil
     var camera: CameraSpec?
+    /// 音の波形の素材の設定。波形以外では nil
+    var waveform: WaveformSpec?
 }
 
 /// ライブラリのファイルの置き場所
@@ -104,6 +108,7 @@ enum LibraryIndex {
             // アイコンの写しが消えていても、名前だけの名札として残す
             case .nameTag: return item.nameTag != nil
             case .camera: return item.camera != nil
+            case .waveform: return item.waveform != nil
             case .video, .image: break
             }
             return fileManager.fileExists(atPath: directories.media.appending(path: item.fileName).path(percentEncoded: false))

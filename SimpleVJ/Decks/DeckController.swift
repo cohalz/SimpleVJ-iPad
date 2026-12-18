@@ -91,6 +91,10 @@ final class DeckController {
         case .shader:
             guard let spec = item.shader else { throw ShaderSourceError.missingSpec }
             return try await ShaderSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
+        case .waveform:
+            // 背景は黒。オーバーレイでは黒を透明にして、波形だけを重ねる
+            guard let spec = item.waveform else { throw WaveformSourceError.missingSpec }
+            return try await WaveformSource.open(spec, maxLongSide: maxLongSide, transparent: transparentText)
         case .camera:
             guard let spec = item.camera else { throw CameraError.cannotConfigure }
             return try await CameraSource.open(spec, maxLongSide: maxLongSide)

@@ -12,6 +12,8 @@ struct LibraryView: View {
     @State private var textEditing: TextEditing?
     /// 開いているロゴの編集画面
     @State private var logoEditing: MediaItem?
+    /// 開いている音の波形の設定画面
+    @State private var waveformEditing: MediaItem?
     /// 開いている名札の編集画面
     @State private var nameTagEditing: NameTagEditing?
     /// 開いているジェネレーターの設定画面
@@ -82,6 +84,13 @@ struct LibraryView: View {
                                             Label("生成の設定", systemImage: "slider.horizontal.3")
                                         }
                                     }
+                                    if item.kind == .waveform {
+                                        Button {
+                                            waveformEditing = item
+                                        } label: {
+                                            Label("波形の設定", systemImage: "waveform")
+                                        }
+                                    }
                                     if item.kind == .nameTag {
                                         Button {
                                             nameTagEditing = NameTagEditing(item: item)
@@ -113,6 +122,13 @@ struct LibraryView: View {
         .sheet(item: $textEditing) { editing in
             TextEditorView(initial: editing.item?.text ?? TextSpec(text: "")) { spec in
                 saveText(spec, editing: editing)
+            }
+        }
+        .sheet(item: $waveformEditing) { item in
+            if let spec = item.waveform {
+                WaveformEditorView(initial: spec) { updated in
+                    saveWaveform(updated, item: item)
+                }
             }
         }
         .sheet(item: $nameTagEditing) { editing in
@@ -236,6 +252,16 @@ struct LibraryView: View {
                         }
                     }
                 }
+                // マイクの音を波形にする（種類・色・感度は「波形の設定」で変えられる）
+                Section("音") {
+                    ForEach(WaveformStyle.allCases) { style in
+                        Button {
+                            store.addWaveform(WaveformSpec(style: style))
+                        } label: {
+                            Label(style.displayName, systemImage: style.systemImage)
+                        }
+                    }
+                }
                 // その場の映像。つながっているカメラだけを並べる
                 Section("カメラ") {
                     let cameras = CameraCatalog.available()
@@ -318,6 +344,16 @@ struct LibraryView: View {
     /// ジェネレーターの設定画面の「保存」。直したらデッキとオーバーレイにも反映する
     private func saveGenerator(_ spec: GeneratorSpec, item: MediaItem) {
         guard let updated = store.updateGenerator(item.id, spec: spec) else { return }
+        let url = store.url(for: updated)
+        Task {
+            await decks.reloadDecks(using: updated, url: url)
+            await overlay.reload(using: updated, url: url)
+        }
+    }
+
+    /// 音の波形の設定画面の「保存」。直したらデッキとオーバーレイにも反映する
+    private func saveWaveform(_ spec: WaveformSpec, item: MediaItem) {
+        guard let updated = store.updateWaveform(item.id, spec: spec) else { return }
         let url = store.url(for: updated)
         Task {
             await decks.reloadDecks(using: updated, url: url)
@@ -417,6 +453,7 @@ private struct LibraryCell: View {
         case .shader: item.shader?.name ?? "プログラム"
         case .nameTag: "名札"
         case .camera: "カメラ"
+        case .waveform: item.waveform?.style.displayName ?? "音の波形"
         }
         if let text {
             Text(text)
@@ -440,6 +477,7 @@ private struct LibraryCell: View {
         case .shader: "プログラム: \(item.shader?.name ?? "")"
         case .nameTag: "名札: \(item.nameTag?.name ?? "")"
         case .camera: "カメラ: \(item.camera?.choice.displayName ?? "")"
+        case .waveform: "音の波形: \(item.waveform?.style.displayName ?? "")"
         }
     }
 
