@@ -8,6 +8,8 @@ struct EffectSlot: Identifiable, Equatable, Codable, Sendable {
     let kind: EffectKind
     var parameters: EffectParameters
     var isEnabled = true
+    /// 拍で動かす設定。nil ならオフ（古い保存にはこの項目がないが、そのまま読める）
+    var beat: BeatModulation?
 
     init(kind: EffectKind, id: UUID = UUID()) {
         self.id = id
@@ -57,9 +59,14 @@ struct EffectChain: Equatable, Sendable {
         slots[index].parameters = EffectParameters(x: parameters.x, y: parameters.y, z: parameters.z)
     }
 
+    mutating func setBeat(_ beat: BeatModulation?, id: UUID) {
+        guard let index = slots.firstIndex(where: { $0.id == id }), !slots[index].kind.isBeatDriven else { return }
+        slots[index].beat = beat
+    }
+
     /// Renderer に渡す形。オフの段は含めない。
     var renderEffects: [any ImageEffect] {
-        slots.filter(\.isEnabled).map { ConfiguredEffect(kind: $0.kind, parameters: $0.parameters) }
+        slots.filter(\.isEnabled).map { ConfiguredEffect(kind: $0.kind, parameters: $0.parameters, beat: $0.beat) }
     }
 }
 
@@ -67,6 +74,14 @@ struct EffectChain: Equatable, Sendable {
 struct ConfiguredEffect: ImageEffect {
     let kind: EffectKind
     let parameters: EffectParameters
+    /// 拍で動かす設定（なければ動かさない）
+    var beat: BeatModulation?
+
+    init(kind: EffectKind, parameters: EffectParameters, beat: BeatModulation? = nil) {
+        self.kind = kind
+        self.parameters = parameters
+        self.beat = beat
+    }
 
     var preservesLayout: Bool { kind.preservesLayout }
 
@@ -74,8 +89,13 @@ struct ConfiguredEffect: ImageEffect {
         kind.apply(to: image, parameters: parameters)
     }
 
+    /// 拍で動かすときは、BPM の時計があるときだけ、拍の位置で決まるパラメーター・オン / オフにする
     func apply(to image: CIImage, context: EffectContext) -> CIImage {
-        kind.apply(to: image, parameters: parameters, context: context)
+        guard let beat, let position = context.beat else {
+            return kind.apply(to: image, parameters: parameters, context: context)
+        }
+        guard beat.isApplied(beat: position) else { return image }
+        return kind.apply(to: image, parameters: beat.modulated(parameters, beat: position), context: context)
     }
 }
 
@@ -176,6 +196,13 @@ final class EffectsController {
     func toggle(_ id: UUID, in target: EffectTarget) {
         var chain = chain(for: target)
         chain.toggle(id: id)
+        update(target, chain)
+    }
+
+    /// 段の「拍で動かす」を変える（nil でオフ）
+    func setBeat(_ beat: BeatModulation?, for id: UUID, in target: EffectTarget) {
+        var chain = chain(for: target)
+        chain.setBeat(beat, id: id)
         update(target, chain)
     }
 

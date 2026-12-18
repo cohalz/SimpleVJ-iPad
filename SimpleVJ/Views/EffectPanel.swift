@@ -119,11 +119,18 @@ private struct EffectChip: View {
                         .frame(width: 8, height: 8)
                     Text(slot.kind.displayName)
                         .lineLimit(1)
+                    // 拍で動かしている段には印を付ける
+                    if slot.beat != nil {
+                        Image(systemName: "music.note")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
                 }
             }
-            .accessibilityLabel("\(slot.kind.displayName)、\(slot.isEnabled ? "オン" : "オフ")")
+            .accessibilityLabel("\(slot.kind.displayName)、\(slot.isEnabled ? "オン" : "オフ")\(slot.beat != nil ? "、拍で動かす" : "")")
             .accessibilityHint("タップでオンとオフを切り替えます")
-            if !slot.kind.parameterNames.isEmpty {
+            // パラメーターがなくても、「拍で動かす」を設定できるエフェクトは開けるようにする
+            if !slot.kind.parameterNames.isEmpty || !slot.kind.isBeatDriven {
                 Button(action: onEdit) {
                     Image(systemName: "slider.horizontal.3")
                 }
@@ -164,8 +171,14 @@ private struct ParameterEditor: View {
                 set: { effects.setParameters($0, for: slotID, in: target) }
             )
             VStack(alignment: .leading, spacing: 8) {
-                Text(slot.kind.displayName)
-                    .font(.headline)
+                HStack {
+                    Text(slot.kind.displayName)
+                        .font(.headline)
+                    Spacer()
+                    if !slot.kind.isBeatDriven {
+                        BeatButton(effects: effects, slotID: slotID, target: target)
+                    }
+                }
                 switch names.count {
                 case 0:
                     Text("調整できるパラメーターはありません")
@@ -200,6 +213,130 @@ private struct ParameterEditor: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Slider(value: value, in: 0...1)
+        }
+    }
+}
+
+/// 「拍で動かす」のボタン。いまの設定を短く出し、押すと設定の窓を開く
+private struct BeatButton: View {
+    let effects: EffectsController
+    let slotID: UUID
+    let target: EffectTarget
+    @State private var isPresented = false
+
+    private var slot: EffectSlot? {
+        effects.chain(for: target).slots.first { $0.id == slotID }
+    }
+
+    var body: some View {
+        Button {
+            isPresented = true
+        } label: {
+            Label(summary, systemImage: "music.note")
+                .font(.caption)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(slot?.beat == nil ? Color.white.opacity(0.1) : Color.accentColor.opacity(0.35), in: Capsule())
+        }
+        .accessibilityLabel("拍で動かす")
+        .accessibilityValue(summary)
+        .popover(isPresented: $isPresented) {
+            if let slot {
+                BeatSettings(effects: effects, slot: slot, target: target)
+                    .frame(width: 340)
+                    .padding()
+                    .preferredColorScheme(.dark)
+            }
+        }
+    }
+
+    private var summary: String {
+        guard let slot, let beat = slot.beat else { return "拍: オフ" }
+        return "\(beat.shape.displayName)・\(BeatSettings.lengthName(beat.beats))"
+    }
+}
+
+/// 「拍で動かす」の設定。動かすもの・動き方・長さ・深さ
+private struct BeatSettings: View {
+    let effects: EffectsController
+    let slot: EffectSlot
+    let target: EffectTarget
+
+    static func lengthName(_ beats: Double) -> String {
+        switch beats {
+        case 0.25: "1/4 拍"
+        case 0.5: "1/2 拍"
+        default: "\(Int(beats)) 拍"
+        }
+    }
+
+    /// いまの設定（画面を開いたあとに変えた分も読む）
+    private var current: BeatModulation? {
+        effects.chain(for: target).slots.first { $0.id == slot.id }?.beat
+    }
+
+    private func update(_ change: (inout BeatModulation) -> Void) {
+        guard var beat = current else { return }
+        change(&beat)
+        effects.setBeat(beat, for: slot.id, in: target)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Toggle(isOn: Binding(
+                get: { current != nil },
+                set: { effects.setBeat($0 ? BeatModulation.initial(for: slot.kind) : nil, for: slot.id, in: target) }
+            )) {
+                Text("\(slot.kind.displayName) を拍で動かす")
+                    .font(.headline)
+            }
+            if let beat = current {
+                labeled("動かすもの") {
+                    Picker("動かすもの", selection: Binding(get: { beat.target }, set: { value in update { $0.target = value } })) {
+                        ForEach(slot.kind.beatTargets) { target in
+                            Text(slot.kind.beatTargetName(target)).tag(target)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                labeled("動き方") {
+                    Picker("動き方", selection: Binding(get: { beat.shape }, set: { value in update { $0.shape = value } })) {
+                        ForEach(BeatModulation.Shape.allCases) { shape in
+                            Text(shape.displayName).tag(shape)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                labeled("長さ") {
+                    Picker("長さ", selection: Binding(get: { beat.beats }, set: { value in update { $0.beats = value } })) {
+                        ForEach(BeatModulation.lengthChoices, id: \.self) { length in
+                            Text(Self.lengthName(length)).tag(length)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+                if beat.target != .onOff {
+                    labeled("深さ \(Int((beat.depth * 100).rounded()))%") {
+                        Slider(value: Binding(get: { beat.depth }, set: { value in update { $0.depth = value } }), in: 0...1)
+                    }
+                    Text("スライダーで決めた値から、深さの分だけ上げます。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("動きが強い間だけ、エフェクトをかけます。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func labeled(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            content()
         }
     }
 }
