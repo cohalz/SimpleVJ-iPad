@@ -1,6 +1,7 @@
 import CoreImage
 import Foundation
 import Metal
+import os
 import Testing
 @testable import SimpleVJ
 
@@ -95,6 +96,25 @@ struct GeneratorPerformanceTests {
         expectFast(result)
     }
 
+    @Test("音の波形の重さ（A・B を混ぜ、レイヤー 1 に波形を重ねる）", arguments: WaveformStyle.allCases)
+    func waveform(style: WaveformStyle) throws {
+        let input = AudioInput(capture: SilentCapture())
+        input.receive(SyntheticAudio.samples(at: 1.2), sampleRate: 48000)
+        for resolution in [ProcessingResolution.hd1080, .hd720] {
+            var state = PipelineState()
+            state.resolution = resolution
+            state.deckA = source(.starfield, resolution: resolution)
+            state.deckB = source(.tunnel, resolution: resolution)
+            state.crossfade = 0.5
+            state.overlays[0].source = try WaveformSource.open(
+                WaveformSpec(style: style, color: .rainbow), maxLongSide: resolution.size.width, transparent: true, inputWithoutPermissionCheck: input
+            )
+            let result = try measure(state, frames: 60)
+            print(String(format: "[計測] %@ 波形 %@: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, style.displayName, result.average, result.worst))
+            expectFast(result)
+        }
+    }
+
     @Test("レイヤー 3 枚を使う組み合わせ（A・B を混ぜ、ロゴ・名札＋ロゴバウンス・レーザー＋エフェクトを重ねる）", arguments: ProcessingResolution.allCases)
     func threeLayers(resolution: ProcessingResolution) async throws {
         let width = resolution.size.width
@@ -121,4 +141,10 @@ struct GeneratorPerformanceTests {
         print(String(format: "[計測] %@ レイヤー 3 枚: 平均 %.2f ms / 最大 %.2f ms", resolution.rawValue, result.average, result.worst))
         expectFast(result)
     }
+}
+
+/// マイクを使わない偽物（重さを測るときは、決まった音を入れて描く）
+private final class SilentCapture: AudioCapturing, @unchecked Sendable {
+    func start(onSamples: @escaping @Sendable ([Float], Double) -> Void) throws {}
+    func stop() {}
 }
