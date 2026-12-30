@@ -1,6 +1,15 @@
 # SimpleVJ
 
-自分の用途に絞って作っている、iPad 用の VJ アプリ。落ちないことを最優先にする。
+自分の用途に絞って作った、iPad 用の VJ アプリ。落ちないことを最優先にしている。
+コードは [Claude Code](https://claude.com/claude-code) と一緒に書いた。
+
+- 2 つのデッキ（A/B）を混ぜて、HDMI や AirPlay で外部ディスプレイに出す
+- 動画・画像・文字・名札・カメラ・マイクの波形・その場で描く映像を素材にできる
+- 映像の上に重ねるレイヤーが 3 枚あり、それぞれに別のエフェクトをかけられる
+- エフェクトは 36 種類。タップで合わせた BPM に合わせて動かせる
+- 映像を描くプログラム（Metal）を、iPad の中の AI に書かせたり、貼って動かしたりできる
+
+個人の制作物で、動作の保証やサポートはしていない。[100VJ](https://apps.apple.com/us/app/100vj/id1389748239) の使い勝手に影響を受けているが、100VJ やその開発者とは関係がない。
 
 - 対象: iPadOS 17 以降の iPad（iPhone には対応しない）
 - 言語: Swift 6 / SwiftUI
@@ -8,7 +17,7 @@
 
 ## 必要なもの
 
-- Xcode 16 以降（`SimpleVJ.xcodeproj` はフォルダー同期形式なので、それより古い Xcode では開けない）
+- Xcode 27 以降（iOS 27 の SDK にある外部ディスプレイの命令を使っている。Xcode 27.3 で確認）
 - 自分の Apple ID（無料の Personal Team で入れる）
 - iPad と、Mac につなぐ USB-C ケーブル
 
@@ -71,5 +80,10 @@ xcrun devicectl device copy from --device <iPad の UDID> --domain-type appDataC
 | `SimpleVJ/` | アプリ本体のソースコード |
 | `SimpleVJTests/` | ユニットテスト（Swift Testing） |
 | `SimpleVJ.xcodeproj/` | Xcode プロジェクト |
+| `samples/` | 音の波形の見た目を決めるときに作った見本のページ |
 
-Info.plist はファイルを置かず、ビルド設定（`INFOPLIST_KEY_*`）から生成している。フォトライブラリ利用の説明文などはターゲットの Build Settings で変える。
+Info.plist は、`SimpleVJ-Info.plist`（外部ディスプレイ用のシーン、カメラとマイクの説明文）と、ビルド設定の `INFOPLIST_KEY_*`（アプリ名、フォトライブラリの説明文など）を合わせて作られる。
+
+## ライセンス
+
+[MIT License](LICENSE)。立体の計算式の出典は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) に書いている。
