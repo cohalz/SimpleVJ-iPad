@@ -3,6 +3,8 @@
 自分の用途に絞って作った、iPad 用の VJ アプリ。落ちないことを最優先にしている。
 コードは [Claude Code](https://claude.com/claude-code) と一緒に書いた。
 
+<img src="docs/screenshot.png" width="600" alt="操作画面。立体の映像の上に文字と名札を重ね、下に 2 つのデッキ、レイヤー、素材の一覧、BPM の操作が並んでいる">
+
 - 2 つのデッキ（A/B）を混ぜて、HDMI や AirPlay で外部ディスプレイに出す
 - 動画・画像・文字・名札・カメラ・マイクの波形・その場で描く映像を素材にできる
 - 映像の上に重ねるレイヤーが 3 枚あり、それぞれに別のエフェクトをかけられる
@@ -80,6 +82,7 @@ xcrun devicectl device copy from --device <iPad の UDID> --domain-type appDataC
 | `SimpleVJ/` | アプリ本体のソースコード |
 | `SimpleVJTests/` | ユニットテスト（Swift Testing） |
 | `SimpleVJ.xcodeproj/` | Xcode プロジェクト |
+| `docs/` | README の画像 |
 | `samples/` | 音の波形の見た目を決めるときに作った見本のページ |
 
 Info.plist は、`SimpleVJ-Info.plist`（外部ディスプレイ用のシーン、カメラとマイクの説明文）と、ビルド設定の `INFOPLIST_KEY_*`（アプリ名、フォトライブラリの説明文など）を合わせて作られる。
