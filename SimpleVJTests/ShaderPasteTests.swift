@@ -31,6 +31,7 @@ struct ShaderPasteTests {
         #expect(text.contains("float3 cameraRay(float2 p, float3 ro, float3 target, float zoom)"))
         #expect(text.contains("64 回以下"))
         #expect(!text.contains("VJUniforms"), "アプリの中の仕組みは載せない")
+        #expect(!text.contains("THIRD_PARTY_NOTICES"), "開発者向けのメモは載せない")
         #expect(ShaderPaste.prompt(idea: "  ").contains("VJ（クラブの映像）で映える"), "空なら決まった頼み方にする")
     }
 

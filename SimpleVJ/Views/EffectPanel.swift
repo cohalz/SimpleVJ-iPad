@@ -243,7 +243,8 @@ private struct BeatButton: View {
         .popover(isPresented: $isPresented) {
             if let slot {
                 BeatSettings(effects: effects, slot: slot, target: target)
-                    .frame(width: 340)
+                    // 「跳ねて戻る」が途中で切れない幅
+                    .frame(width: 420)
                     .padding()
                     .preferredColorScheme(.dark)
             }
